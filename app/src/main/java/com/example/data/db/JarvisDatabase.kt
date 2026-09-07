@@ -10,9 +10,10 @@ import androidx.room.RoomDatabase
         BossProfileEntity::class,
         HabitEntity::class,
         WaterIntakeEntity::class,
-        CommandLogEntity::class
+        CommandLogEntity::class,
+        ResearchDossierEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class JarvisDatabase : RoomDatabase() {

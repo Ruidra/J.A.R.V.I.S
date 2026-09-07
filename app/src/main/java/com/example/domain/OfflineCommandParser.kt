@@ -1,6 +1,6 @@
 package com.example.domain
 
-import java.util.Calendar
+import java.util.Locale
 
 sealed class ParsedAction {
     data class Volume(val percentage: Int) : ParsedAction()
@@ -26,15 +26,120 @@ sealed class ParsedAction {
     object Camera : ParsedAction()
     object Calculator : ParsedAction()
     object TimeCheck : ParsedAction()
+    
+    // New Native Feature & Agent Controls
+    data class GodMode(val enable: Boolean) : ParsedAction()
+    data class Research(val topic: String) : ParsedAction()
+    data class NavigateTo(val destination: String, val mode: String = "driving") : ParsedAction()
+    data class SearchPlaces(val query: String) : ParsedAction()
+    object CurrentLocation : ParsedAction()
+    object OptimizeProcesses : ParsedAction()
+    object ListProcesses : ParsedAction()
+    object ListFiles : ParsedAction()
+    object StorageBreakdown : ParsedAction()
+    object ClearCache : ParsedAction()
+    object CheckPermissions : ParsedAction()
+    object DisplaySettings : ParsedAction()
+    
     data class Conversational(val text: String) : ParsedAction()
 }
 
 object OfflineCommandParser {
 
     fun parse(rawText: String): ParsedAction {
-        val text = rawText.lowercase().trim()
+        val text = rawText.lowercase(Locale.US).trim()
 
-        // 1. Boss identity query
+        // 1. GOD MODE CONTROLS
+        if (text.contains("god mode") || text.contains("god protocol") || text.contains("supreme protocol") || text.contains("mark 85")) {
+            val enable = when {
+                text.contains("off") || text.contains("deactivate") || text.contains("disengage") || text.contains("disable") || text.contains("exit") -> false
+                else -> true
+            }
+            return ParsedAction.GodMode(enable)
+        }
+
+        // 2. RESEARCH MODE CONTROLS
+        if (text.startsWith("research ") || text.startsWith("deep research ") || text.startsWith("investigate ") || text.startsWith("analyze topic ") || text.startsWith("conduct research on ")) {
+            val topic = text
+                .removePrefix("deep research on ")
+                .removePrefix("deep research ")
+                .removePrefix("conduct research on ")
+                .removePrefix("research on ")
+                .removePrefix("research ")
+                .removePrefix("investigate ")
+                .removePrefix("analyze topic ")
+                .trim()
+            if (topic.isNotBlank()) {
+                return ParsedAction.Research(topic)
+            }
+        }
+
+        // 3. GOOGLE MAPS & NAVIGATION CONTROLS
+        if (text.startsWith("navigate to ") || text.startsWith("directions to ") || text.startsWith("route to ") || text.startsWith("how to get to ") || text.startsWith("take me to ")) {
+            val destination = text
+                .removePrefix("navigate to ")
+                .removePrefix("directions to ")
+                .removePrefix("route to ")
+                .removePrefix("how to get to ")
+                .removePrefix("take me to ")
+                .trim()
+            val mode = when {
+                text.contains("walk") || text.contains("walking") -> "walking"
+                text.contains("bike") || text.contains("bicycling") -> "bicycling"
+                text.contains("bus") || text.contains("transit") || text.contains("train") -> "transit"
+                else -> "driving"
+            }
+            if (destination.isNotBlank()) {
+                return ParsedAction.NavigateTo(destination, mode)
+            }
+        }
+
+        if (text.contains("where am i") || text.contains("current location") || text.contains("my coordinates") || text.contains("gps location")) {
+            return ParsedAction.CurrentLocation
+        }
+
+        if (text.startsWith("find nearby ") || text.startsWith("find ") || text.startsWith("search places ") || text.startsWith("nearest ") || text.contains("near me")) {
+            val query = text
+                .removePrefix("find nearby ")
+                .removePrefix("find ")
+                .removePrefix("search places ")
+                .trim()
+            if (query.isNotBlank()) {
+                return ParsedAction.SearchPlaces(query)
+            }
+        }
+
+        // 4. PROCESS & SYSTEM OPTIMIZATION
+        if (text.contains("optimize process") || text.contains("kill background") || text.contains("clean ram") || text.contains("free ram") || text.contains("boost system") || text.contains("boost ram") || text.contains("optimize memory")) {
+            return ParsedAction.OptimizeProcesses
+        }
+
+        if (text.contains("running process") || text.contains("list process") || text.contains("active processes") || text.contains("process list")) {
+            return ParsedAction.ListProcesses
+        }
+
+        // 5. LOCAL FILES & STORAGE BREAKDOWN
+        if (text.contains("clean cache") || text.contains("clear cache") || text.contains("purge cache")) {
+            return ParsedAction.ClearCache
+        }
+
+        if (text.contains("storage breakdown") || text.contains("storage stats") || text.contains("storage diagnostics") || text.contains("storage report")) {
+            return ParsedAction.StorageBreakdown
+        }
+
+        if (text.contains("list files") || text.contains("show files") || text.contains("local files") || text.contains("scan files")) {
+            return ParsedAction.ListFiles
+        }
+
+        // 6. PERMISSIONS
+        if (text.contains("check permission") || text.contains("audit permission") || text.contains("permission status") || text.contains("verify permissions")) {
+            return ParsedAction.CheckPermissions
+        }
+        if (text.contains("permission") || text.contains("app permission") || text.contains("manage permissions")) {
+            return ParsedAction.AppPermissions
+        }
+
+        // 7. BOSS IDENTITY QUERY
         if (text.contains("who is your boss") ||
             text.contains("who is his boss") ||
             text.contains("who do you work for") ||
@@ -44,7 +149,7 @@ object OfflineCommandParser {
             return ParsedAction.WhoIsBoss
         }
 
-        // 2. Volume controls
+        // 8. VOLUME & AUDIO
         val volRegex = Regex(".*(volume|sound).*?(\\d{1,3})\\s*(%|percent)?")
         val volMatch = volRegex.find(text)
         if (volMatch != null) {
@@ -61,56 +166,29 @@ object OfflineCommandParser {
             return ParsedAction.Volume(0)
         }
 
-        // 3. Wi-Fi
+        // 9. CONNECTIVITY & HARDWARE
         if (text.contains("wifi") || text.contains("wi-fi") || text.contains("wireless")) {
             return ParsedAction.WifiSettings
         }
 
-        // 4. Permissions
-        if (text.contains("permission") || text.contains("app permission") || text.contains("manage permissions")) {
-            return ParsedAction.AppPermissions
+        if (text.contains("bluetooth") || text.contains("blue tooth")) {
+            return ParsedAction.Bluetooth
         }
 
-        // 5. Local files & storage
-        if (text.contains("file") || text.contains("local file") || text.contains("storage") || text.contains("documents") || text.contains("downloads")) {
-            return ParsedAction.LocalFiles
+        if (text.contains("display") || text.contains("brightness")) {
+            return ParsedAction.DisplaySettings
         }
 
-        // 6. Water reminder & intake
-        if (text.contains("water") || text.contains("drink water") || text.contains("hydrate") || text.contains("remind me to drink")) {
-            val amount = if (text.contains("500")) 500 else 250
-            return ParsedAction.DrinkWater(amount)
+        if (text.contains("torch") || text.contains("flashlight")) {
+            val enable = when {
+                text.contains("off") || text.contains("disable") || text.contains("stop") -> false
+                text.contains("on") || text.contains("enable") || text.contains("turn on") -> true
+                else -> null
+            }
+            return ParsedAction.Flashlight(enable)
         }
 
-        // 7. YouTube playback & search
-        if (text.contains("youtube")) {
-            val cleanQuery = text
-                .replace("play on youtube", "")
-                .replace("play", "")
-                .replace("youtube", "")
-                .replace("on", "")
-                .replace("search", "")
-                .trim()
-            return ParsedAction.YouTube(cleanQuery.ifBlank { null })
-        }
-
-        // 8. Instagram
-        if (text.contains("instagram") || text.contains("insta") || text.contains("reels")) {
-            val query = text.replace("open", "").replace("play", "").replace("instagram", "").replace("insta", "").trim()
-            return ParsedAction.Instagram(query.ifBlank { null })
-        }
-
-        // 9. TikTok
-        if (text.contains("tiktok") || text.contains("tik tok")) {
-            return ParsedAction.TikTok
-        }
-
-        // 10. Facebook
-        if (text.contains("facebook") || text.contains("fb")) {
-            return ParsedAction.Facebook
-        }
-
-        // 11. Alarm
+        // 10. ALARM & TIMER
         if (text.contains("alarm")) {
             val timeRegex = Regex("(\\d{1,2})[:.]?(\\d{2})?\\s*(am|pm)?")
             val match = timeRegex.find(text)
@@ -125,7 +203,6 @@ object OfflineCommandParser {
             return ParsedAction.SetAlarm(7, 0, "Jarvis Morning Routine")
         }
 
-        // 12. Timer
         if (text.contains("timer") || text.contains("countdown")) {
             val numRegex = Regex("(\\d+)\\s*(minute|min|second|sec)")
             val match = numRegex.find(text)
@@ -138,27 +215,37 @@ object OfflineCommandParser {
             return ParsedAction.SetTimer(300, "Jarvis 5-Min Timer")
         }
 
-        // 13. System diagnostics
-        if (text.contains("diagnostic") || text.contains("battery") || text.contains("status") || text.contains("telemetry") || text.contains("system report")) {
-            return ParsedAction.SystemDiagnostics
+        // 11. HYDRATION
+        if (text.contains("water") || text.contains("drink water") || text.contains("hydrate") || text.contains("remind me to drink")) {
+            val amount = if (text.contains("500")) 500 else 250
+            return ParsedAction.DrinkWater(amount)
         }
 
-        // 14. Flashlight / Torch
-        if (text.contains("torch") || text.contains("flashlight")) {
-            val enable = when {
-                text.contains("off") || text.contains("disable") || text.contains("stop") -> false
-                text.contains("on") || text.contains("enable") || text.contains("turn on") -> true
-                else -> null
-            }
-            return ParsedAction.Flashlight(enable)
+        // 12. APPS & MEDIA
+        if (text.contains("youtube")) {
+            val cleanQuery = text
+                .replace("play on youtube", "")
+                .replace("play", "")
+                .replace("youtube", "")
+                .replace("on", "")
+                .replace("search", "")
+                .trim()
+            return ParsedAction.YouTube(cleanQuery.ifBlank { null })
         }
 
-        // 15. Bluetooth
-        if (text.contains("bluetooth") || text.contains("blue tooth")) {
-            return ParsedAction.Bluetooth
+        if (text.contains("instagram") || text.contains("insta") || text.contains("reels")) {
+            val query = text.replace("open", "").replace("play", "").replace("instagram", "").replace("insta", "").trim()
+            return ParsedAction.Instagram(query.ifBlank { null })
         }
 
-        // 16. WhatsApp
+        if (text.contains("tiktok") || text.contains("tik tok")) {
+            return ParsedAction.TikTok
+        }
+
+        if (text.contains("facebook") || text.contains("fb")) {
+            return ParsedAction.Facebook
+        }
+
         if (text.contains("whatsapp") || text.contains("whats app")) {
             val msg = text.replace("open whatsapp", "")
                 .replace("send whatsapp", "")
@@ -167,22 +254,22 @@ object OfflineCommandParser {
             return ParsedAction.WhatsApp(msg.ifBlank { null })
         }
 
-        // 17. Camera
         if (text.contains("camera") || text.contains("take photo") || text.contains("take picture")) {
             return ParsedAction.Camera
         }
 
-        // 18. Calculator
         if (text.contains("calculator") || text.contains("calculate")) {
             return ParsedAction.Calculator
         }
 
-        // 19. Time / Date Check
         if (text.contains("what time is it") || text.contains("current time") || text.contains("what's the time") || text.contains("tell me the time") || text.contains("what date is it") || text.contains("today's date")) {
             return ParsedAction.TimeCheck
         }
 
-        // 20. Web Search
+        if (text.contains("diagnostic") || text.contains("telemetry") || text.contains("system report")) {
+            return ParsedAction.SystemDiagnostics
+        }
+
         if (text.startsWith("search for ") || text.startsWith("search ") || text.startsWith("google ")) {
             val query = text.removePrefix("search for ").removePrefix("search ").removePrefix("google ").trim()
             if (query.isNotBlank()) {
@@ -190,7 +277,6 @@ object OfflineCommandParser {
             }
         }
 
-        // 21. Generic Open App
         if (text.startsWith("open ") || text.startsWith("launch ") || text.startsWith("start ")) {
             val appTarget = text.removePrefix("open ").removePrefix("launch ").removePrefix("start ").trim()
             return ParsedAction.OpenApp(appTarget)

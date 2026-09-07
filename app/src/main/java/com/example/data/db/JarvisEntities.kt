@@ -42,3 +42,14 @@ data class CommandLogEntity(
     val isVoice: Boolean = true,
     val timestamp: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "research_dossiers")
+data class ResearchDossierEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val topic: String,
+    val executiveSummary: String,
+    val fullDossierMarkdown: String,
+    val keyFindings: String,
+    val sources: String,
+    val timestamp: Long = System.currentTimeMillis()
+)

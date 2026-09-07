@@ -21,3 +21,13 @@ val JarvisBorderGlow = Color(0xFF00F0FF).copy(alpha = 0.4f)
 val JarvisTextPrimary = Color(0xFFF1F7FF)
 val JarvisTextSecondary = Color(0xFF90B0D8)
 val JarvisTextMuted = Color(0xFF5A759E)
+
+// God Mode Palette (Mark 85 Crimson & Pure Gold)
+val JarvisGodCrimson = Color(0xFFFF2A2A)
+val JarvisGodGold = Color(0xFFFFD700)
+val JarvisGodGoldBright = Color(0xFFFFF066)
+val JarvisGodBorder = Color(0xFF6B1D2A)
+val JarvisGodSurface = Color(0xFF1E0A10)
+val JarvisGodSurfaceVariant = Color(0xFF2A1018)
+val JarvisGodBackground = Color(0xFF0A0306)
+

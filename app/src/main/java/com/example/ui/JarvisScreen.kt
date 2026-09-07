@@ -1,8 +1,9 @@
 package com.example.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
@@ -44,17 +45,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.ArcReactorVisualizer
+import com.example.ui.components.ConsentDialog
 import com.example.ui.components.DeviceCockpitWidget
 import com.example.ui.components.FirstBootDialog
+import com.example.ui.components.GodModeBanner
 import com.example.ui.components.HabitInsightsWidget
 import com.example.ui.components.HydrationWidget
 import com.example.ui.components.JarvisState
+import com.example.ui.components.MapsNavigationWidget
+import com.example.ui.components.NativeControlHub
+import com.example.ui.components.ResearchDossierWidget
 import com.example.ui.components.TelemetryHeader
 import com.example.ui.components.VoiceCommandBar
 import com.example.ui.theme.JarvisBackground
 import com.example.ui.theme.JarvisBorder
 import com.example.ui.theme.JarvisCyan
 import com.example.ui.theme.JarvisCyanBright
+import com.example.ui.theme.JarvisGodBackground
+import com.example.ui.theme.JarvisGodBorder
+import com.example.ui.theme.JarvisGodGold
 import com.example.ui.theme.JarvisGold
 import com.example.ui.theme.JarvisSurfaceVariant
 import com.example.ui.theme.JarvisTeal
@@ -69,11 +78,28 @@ fun JarvisScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollState = rememberLazyListState()
 
+    // Location permission request flow for real-time Google Maps
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val coarseGranted = permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (fineGranted || coarseGranted) {
+            viewModel.acquireLocation()
+        }
+    }
+
+    val screenBg = if (uiState.isGodMode) {
+        Color(0xFF0D0306)
+    } else {
+        JarvisBackground
+    }
+
     Scaffold(
         modifier = modifier
             .fillMaxSize()
-            .background(JarvisBackground),
-        containerColor = JarvisBackground,
+            .background(screenBg),
+        containerColor = screenBg,
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Box(
@@ -102,7 +128,16 @@ fun JarvisScreen(
                     )
                 }
 
-                // 2. Arc Reactor Visualizer & State Badge
+                // 2. GOD MODE BANNER & OVERRIDE SWITCH
+                item {
+                    GodModeBanner(
+                        isGodMode = uiState.isGodMode,
+                        onToggleGodMode = { viewModel.toggleGodMode(it) },
+                        modifier = Modifier.testTag("god_mode_banner")
+                    )
+                }
+
+                // 3. Arc Reactor Visualizer & State Badge
                 item {
                     Column(
                         modifier = Modifier
@@ -119,11 +154,20 @@ fun JarvisScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         // State Label
-                        val (statusText, statusColor) = when (uiState.jarvisState) {
-                            JarvisState.LISTENING -> "VOICE STREAM ACTIVE - LISTENING" to JarvisGold
-                            JarvisState.PROCESSING -> "NEURAL CORE PROCESSING" to JarvisCyanBright
-                            JarvisState.SPEAKING -> "VOCALIZING RESPONSE" to JarvisTeal
-                            JarvisState.IDLE -> "JARVIS ONLINE - TAP REACTOR TO SPEAK" to JarvisCyan
+                        val (statusText, statusColor) = if (uiState.isGodMode) {
+                            when (uiState.jarvisState) {
+                                JarvisState.LISTENING -> "⚡ GOD MATRIX: LISTENING ⚡" to JarvisGodGold
+                                JarvisState.PROCESSING -> "⚡ UNRESTRICTED NEURAL PROCESSING ⚡" to JarvisGodGold
+                                JarvisState.SPEAKING -> "⚡ GOD SYNTHESIZER ACTIVE ⚡" to JarvisGodGold
+                                JarvisState.IDLE -> "⚡ GOD PROTOCOL ARMED - UNRESTRICTED" to JarvisGodGold
+                            }
+                        } else {
+                            when (uiState.jarvisState) {
+                                JarvisState.LISTENING -> "VOICE STREAM ACTIVE - LISTENING" to JarvisGold
+                                JarvisState.PROCESSING -> "NEURAL CORE PROCESSING" to JarvisCyanBright
+                                JarvisState.SPEAKING -> "VOCALIZING RESPONSE" to JarvisTeal
+                                JarvisState.IDLE -> "JARVIS ONLINE - TAP REACTOR TO SPEAK" to JarvisCyan
+                            }
                         }
 
                         Text(
@@ -139,14 +183,18 @@ fun JarvisScreen(
                     }
                 }
 
-                // 3. Spoken Response / Transmission Display
+                // 4. Spoken Response / Transmission Display
                 item {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(JarvisSurfaceVariant)
-                            .border(1.dp, JarvisBorder, RoundedCornerShape(16.dp))
+                            .border(
+                                1.dp,
+                                if (uiState.isGodMode) JarvisGodGold.copy(alpha = 0.5f) else JarvisBorder,
+                                RoundedCornerShape(16.dp)
+                            )
                             .padding(14.dp)
                     ) {
                         Row(
@@ -158,13 +206,13 @@ fun JarvisScreen(
                                 Icon(
                                     imageVector = Icons.Default.ChatBubbleOutline,
                                     contentDescription = null,
-                                    tint = JarvisCyan,
+                                    tint = if (uiState.isGodMode) JarvisGodGold else JarvisCyan,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text(
-                                    text = "JARVIS TRANSMISSION",
-                                    color = JarvisCyan,
+                                    text = if (uiState.isGodMode) "GOD PROTOCOL TRANSMISSION" else "JARVIS TRANSMISSION",
+                                    color = if (uiState.isGodMode) JarvisGodGold else JarvisCyan,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
@@ -172,8 +220,8 @@ fun JarvisScreen(
                                 )
                             }
                             Text(
-                                text = "ENCRYPTED",
-                                color = JarvisTeal,
+                                text = if (uiState.isGodMode) "QUANTUM LINK" else "ENCRYPTED",
+                                color = if (uiState.isGodMode) JarvisGodGold else JarvisTeal,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
@@ -193,7 +241,7 @@ fun JarvisScreen(
                     }
                 }
 
-                // 4. Voice & Command Input Bar
+                // 5. Voice & Command Input Bar
                 item {
                     VoiceCommandBar(
                         isListening = uiState.jarvisState == JarvisState.LISTENING,
@@ -204,21 +252,84 @@ fun JarvisScreen(
                     )
                 }
 
-                // 5. Hardware Cockpit Widget (Volume, Wi-Fi, Permissions, Storage, Media)
+                // 6. REAL-TIME GOOGLE MAPS INTELLIGENCE & NAVIGATION
+                item {
+                    MapsNavigationWidget(
+                        currentRoute = uiState.currentRoute,
+                        currentPlaces = uiState.currentPlaces,
+                        isGodMode = uiState.isGodMode,
+                        onSearchPlaces = { viewModel.searchPlaces(it) },
+                        onCalculateRoute = { dest, mode -> viewModel.calculateRoute(dest, mode) },
+                        onLaunchNavigation = { dest, mode -> viewModel.launchNavigation(dest, mode) },
+                        onOpenPlaceInMaps = { viewModel.openPlaceInMaps(it) },
+                        onAcquireLocation = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        },
+                        modifier = Modifier.testTag("maps_navigation_section")
+                    )
+                }
+
+                // 7. DEEP RESEARCH DOSSIER ENGINE
+                item {
+                    ResearchDossierWidget(
+                        currentResearch = uiState.currentResearch,
+                        savedDossiers = uiState.savedDossiers,
+                        isGodMode = uiState.isGodMode,
+                        onStartResearch = { viewModel.startResearch(it) },
+                        onVocalizeSummary = { viewModel.vocalizeSummary(it) },
+                        onDeleteDossier = { viewModel.deleteDossier(it) },
+                        modifier = Modifier.testTag("research_dossier_section")
+                    )
+                }
+
+                // 8. NATIVE DEVICE SUBSYSTEMS & MOBILE CONTROLS
+                item {
+                    NativeControlHub(
+                        telemetry = uiState.telemetry,
+                        storageBreakdown = uiState.storageBreakdown,
+                        localFiles = uiState.localFiles,
+                        runningProcesses = uiState.runningProcesses,
+                        permissionsList = uiState.permissionsList,
+                        isGodMode = uiState.isGodMode,
+                        onSetVolume = { viewModel.setVolume(it) },
+                        onToggleMute = { viewModel.toggleMute() },
+                        onOpenWifi = { viewModel.openWifiSettings() },
+                        onOpenInternetPanel = { viewModel.openInternetPanel() },
+                        onOpenBluetooth = { viewModel.openBluetoothSettings() },
+                        onOpenDisplaySettings = { viewModel.openDisplaySettings() },
+                        onToggleFlashlight = { viewModel.toggleFlashlight() },
+                        onOpenStorage = { viewModel.openLocalStorage() },
+                        onScanFiles = { viewModel.scanLocalFiles() },
+                        onOptimizeProcesses = { viewModel.optimizeProcessesWithConsent() },
+                        onClearCache = { viewModel.clearCacheWithConsent() },
+                        onOpenPermissions = { viewModel.openAppPermissions() },
+                        onOpenBackgroundSettings = { viewModel.openBackgroundSettings() },
+                        onSetAlarm = { h, m -> viewModel.controller.setAlarm(h, m, "Jarvis Alarm") },
+                        onSetTimer = { sec -> viewModel.controller.setTimer(sec, "Jarvis Timer") },
+                        modifier = Modifier.testTag("native_control_hub_section")
+                    )
+                }
+
+                // 9. Quick Media & App Launcher Cockpit
                 item {
                     DeviceCockpitWidget(
                         currentVolume = uiState.telemetry.volumePercent,
                         onSetVolume = { viewModel.setVolume(it) },
-                        onOpenWifi = { viewModel.controller.openWifiSettings() },
-                        onOpenPermissions = { viewModel.controller.openAppPermissions() },
-                        onOpenStorage = { viewModel.controller.openLocalStorage() },
+                        onOpenWifi = { viewModel.openWifiSettings() },
+                        onOpenPermissions = { viewModel.openAppPermissions() },
+                        onOpenStorage = { viewModel.openLocalStorage() },
                         onOpenYouTube = { viewModel.controller.openYouTube() },
                         onOpenInstagram = { viewModel.controller.openInstagram() },
                         onOpenTikTok = { viewModel.controller.openTikTok() },
                         onOpenFacebook = { viewModel.controller.openFacebook() },
                         onOpenWhatsApp = { viewModel.controller.openWhatsApp() },
-                        onToggleFlashlight = { viewModel.processCommand("toggle flashlight", isVoice = false) },
-                        onOpenBluetooth = { viewModel.controller.openBluetoothSettings() },
+                        onToggleFlashlight = { viewModel.toggleFlashlight() },
+                        onOpenBluetooth = { viewModel.openBluetoothSettings() },
                         onOpenCamera = { viewModel.controller.openCamera() },
                         onOpenCalculator = { viewModel.controller.openCalculator() },
                         isFlashlightOn = uiState.telemetry.isFlashlightActive,
@@ -228,7 +339,7 @@ fun JarvisScreen(
                     )
                 }
 
-                // 6. Hydration Protocol Widget
+                // 10. Hydration Protocol Widget
                 item {
                     HydrationWidget(
                         waterTotalMl = uiState.waterTotalMl,
@@ -238,7 +349,7 @@ fun JarvisScreen(
                     )
                 }
 
-                // 7. Neural Habit Learning Widget
+                // 11. Neural Habit Learning Widget
                 item {
                     HabitInsightsWidget(
                         habitCount = uiState.habits.size,
@@ -248,7 +359,7 @@ fun JarvisScreen(
                     )
                 }
 
-                // 8. Recent Commands Log
+                // 12. Command Protocol History Log
                 if (uiState.logs.isNotEmpty()) {
                     item {
                         Column(
@@ -263,13 +374,13 @@ fun JarvisScreen(
                                 Icon(
                                     imageVector = Icons.Default.History,
                                     contentDescription = null,
-                                    tint = JarvisCyan,
+                                    tint = if (uiState.isGodMode) JarvisGodGold else JarvisCyan,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.size(6.dp))
                                 Text(
                                     text = "COMMAND PROTOCOL LOGS",
-                                    color = JarvisCyan,
+                                    color = if (uiState.isGodMode) JarvisGodGold else JarvisCyan,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
@@ -287,7 +398,7 @@ fun JarvisScreen(
                                 ) {
                                     Text(
                                         text = "> ${log.command}",
-                                        color = JarvisCyanBright,
+                                        color = if (uiState.isGodMode) JarvisGodGold else JarvisCyanBright,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace
@@ -304,6 +415,17 @@ fun JarvisScreen(
                         }
                     }
                 }
+            }
+
+            // User Security Consent Dialog for Sensitive Native Actions
+            uiState.pendingConsent?.let { consent ->
+                ConsentDialog(
+                    title = consent.title,
+                    description = consent.description,
+                    bossTitle = uiState.bossProfile?.bossTitle ?: "Sir",
+                    onConfirm = { viewModel.confirmPendingConsent() },
+                    onDismiss = { viewModel.dismissPendingConsent() }
+                )
             }
 
             // First Boot / Settings Dialog

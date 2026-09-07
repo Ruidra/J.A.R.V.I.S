@@ -27,6 +27,8 @@ class JarvisVoiceEngine(private val context: Context) : TextToSpeech.OnInitListe
 
     private val _speechRms = MutableStateFlow(0f)
     val speechRms: StateFlow<Float> = _speechRms.asStateFlow()
+    val audioVolumeLevel: StateFlow<Float> get() = _speechRms.asStateFlow()
+
 
     private var speechRecognizer: SpeechRecognizer? = null
 

@@ -51,4 +51,14 @@ interface JarvisDao {
 
     @Query("DELETE FROM command_logs")
     suspend fun clearCommandLogs()
+
+    // Research Dossiers
+    @Query("SELECT * FROM research_dossiers ORDER BY timestamp DESC")
+    fun getAllResearchDossiers(): Flow<List<ResearchDossierEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertResearchDossier(dossier: ResearchDossierEntity)
+
+    @Query("DELETE FROM research_dossiers WHERE id = :id")
+    suspend fun deleteResearchDossier(id: Long)
 }

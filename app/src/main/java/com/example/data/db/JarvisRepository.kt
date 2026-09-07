@@ -9,6 +9,7 @@ class JarvisRepository(private val dao: JarvisDao) {
     val bossProfile: Flow<BossProfileEntity?> = dao.getBossProfile()
     val habits: Flow<List<HabitEntity>> = dao.getAllHabits()
     val recentLogs: Flow<List<CommandLogEntity>> = dao.getRecentCommandLogs()
+    val researchDossiers: Flow<List<ResearchDossierEntity>> = dao.getAllResearchDossiers()
 
     suspend fun getBossProfileDirect(): BossProfileEntity? = dao.getBossProfileDirect()
 
@@ -96,4 +97,35 @@ class JarvisRepository(private val dao: JarvisDao) {
     suspend fun clearLogs() {
         dao.clearCommandLogs()
     }
+
+    fun observeAllDossiers(): Flow<List<ResearchDossierEntity>> {
+        return dao.getAllResearchDossiers()
+    }
+
+    suspend fun saveResearchDossier(
+        topic: String,
+        executiveSummary: String,
+        fullDossierMarkdown: String,
+        keyFindings: String,
+        sources: String
+    ) {
+        dao.insertResearchDossier(
+            ResearchDossierEntity(
+                topic = topic,
+                executiveSummary = executiveSummary,
+                fullDossierMarkdown = fullDossierMarkdown,
+                keyFindings = keyFindings,
+                sources = sources
+            )
+        )
+    }
+
+    suspend fun deleteDossier(id: Long) {
+        dao.deleteResearchDossier(id)
+    }
+
+    suspend fun deleteResearchDossier(id: Long) {
+        dao.deleteResearchDossier(id)
+    }
 }
+

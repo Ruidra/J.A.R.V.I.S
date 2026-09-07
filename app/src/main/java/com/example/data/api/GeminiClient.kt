@@ -85,6 +85,17 @@ object GeminiClient {
                   [ACTION:ALARM:H:M:label] -> to set alarm (e.g. [ACTION:ALARM:7:0:Morning Routine])
                   [ACTION:TIMER:seconds:label] -> to set timer (e.g. [ACTION:TIMER:300:Tea])
                   [ACTION:WATER:amount] -> to record water intake in ml (e.g. [ACTION:WATER:250])
+                  [ACTION:NAVIGATE:destination:mode] -> to navigate to destination with Google Maps (e.g. [ACTION:NAVIGATE:Central Park:driving])
+                  [ACTION:PLACES:query] -> to search nearby places with Google Maps (e.g. [ACTION:PLACES:coffee shops near me])
+                  [ACTION:GODMODE:ON] -> to engage supreme God Mode / Mark 85 protocol
+                  [ACTION:GODMODE:OFF] -> to disengage God Mode
+                  [ACTION:RESEARCH:topic] -> to trigger Deep Research on a topic (e.g. [ACTION:RESEARCH:quantum computing])
+                  [ACTION:PROCESS:OPTIMIZE] -> to clean RAM and optimize background processes
+                  [ACTION:PROCESS:LIST] -> to inspect active background processes
+                  [ACTION:FILES:LIST] -> to inspect local device files
+                  [ACTION:STORAGE:BREAKDOWN] -> to inspect storage diagnostics
+                  [ACTION:CACHE:CLEAR] -> to purge temporary app cache
+                  [ACTION:PERMISSIONS:CHECK] -> to inspect security and app permissions status
                 Keep spoken responses concise and natural (1-3 sentences) so they sound crisp and authoritative when voiced aloud by your speech synthesizer.
             """.trimIndent()
 
