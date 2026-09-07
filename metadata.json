@@ -1,0 +1,6 @@
+{
+  "name": "J.A.R.V.I.S",
+  "description": "Mobile AI assistant with voice commands, device controls, habit learning, offline encrypted vault, and Gemini integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
