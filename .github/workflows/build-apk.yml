@@ -197,25 +197,29 @@ jobs:
           RELEASE_TAG="debug-apk-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
 
-          NOTES="### Debug APK Build #${GITHUB_RUN_NUMBER}
-
-- **Build Type**: Automatically generated debug APK
-- **Builder**: GitHub Actions
-- **Workflow Run Number**: ${GITHUB_RUN_NUMBER}
-- **Workflow Run Attempt**: ${GITHUB_RUN_ATTEMPT}
-- **Source Commit SHA**: ${GITHUB_SHA}
-- **Intended Use**: Testing and preview purposes
-- **Production Status**: Not a Play Store production release
-- **Signing**: Signed only with a temporary debug keystore
-
-Directly download the attached APK file from the Assets section below onto your Android phone to install."
+          NOTES_FILE=$(mktemp)
+          {
+            echo "### Debug APK Build #${GITHUB_RUN_NUMBER}"
+            echo ""
+            echo "- **Build Type**: Automatically generated debug APK"
+            echo "- **Builder**: GitHub Actions"
+            echo "- **Workflow Run Number**: ${GITHUB_RUN_NUMBER}"
+            echo "- **Workflow Run Attempt**: ${GITHUB_RUN_ATTEMPT}"
+            echo "- **Source Commit SHA**: ${GITHUB_SHA}"
+            echo "- **Intended Use**: Testing and preview purposes"
+            echo "- **Production Status**: Not a Play Store production release"
+            echo "- **Signing**: Signed only with a temporary debug keystore"
+            echo ""
+            echo "Directly download the attached APK file from the Assets section below onto your Android phone to install."
+          } > "$NOTES_FILE"
 
           echo "Publishing release: tag=$RELEASE_TAG, title=$RELEASE_TITLE"
           gh release create "$RELEASE_TAG" "$ASSET_PATH" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TITLE" \
-            --notes "$NOTES" \
+            --notes-file "$NOTES_FILE" \
             --latest
+          rm -f "$NOTES_FILE"
 
       - name: Report APK download result
         if: always()
