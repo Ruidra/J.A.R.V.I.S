@@ -22,7 +22,12 @@ val JarvisTextPrimary = Color(0xFFF1F7FF)
 val JarvisTextSecondary = Color(0xFF90B0D8)
 val JarvisTextMuted = Color(0xFF5A759E)
 
-// God Mode Palette (Mark 85 Crimson & Pure Gold)
+// Sweet & Energetic Voice Studio Palette
+val JarvisSweetPink = Color(0xFFFF528E)
+val JarvisSweetPinkBright = Color(0xFFFF7EB3)
+val JarvisSweetPurple = Color(0xFFC048FF)
+val JarvisSweetGold = Color(0xFFFFD166)
+
 val JarvisGodCrimson = Color(0xFFFF2A2A)
 val JarvisGodGold = Color(0xFFFFD700)
 val JarvisGodGoldBright = Color(0xFFFFF066)

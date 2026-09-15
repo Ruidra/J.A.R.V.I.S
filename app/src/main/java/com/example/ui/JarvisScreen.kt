@@ -55,8 +55,10 @@ import com.example.ui.components.JarvisState
 import com.example.ui.components.MapsNavigationWidget
 import com.example.ui.components.NativeControlHub
 import com.example.ui.components.ResearchDossierWidget
+import com.example.ui.components.TacticalPowerBar
 import com.example.ui.components.TelemetryHeader
 import com.example.ui.components.VoiceCommandBar
+import com.example.ui.components.VoiceStudioDialog
 import com.example.ui.theme.JarvisBackground
 import com.example.ui.theme.JarvisBorder
 import com.example.ui.theme.JarvisCyan
@@ -252,6 +254,20 @@ fun JarvisScreen(
                     )
                 }
 
+                // 5.1 Tactical Overdrive, Voice Studio, Strobe & Notes Bar
+                item {
+                    TacticalPowerBar(
+                        isOverdriveActive = uiState.isOverdriveActive,
+                        currentVoicePreset = uiState.currentVoicePreset,
+                        tacticalNotes = uiState.tacticalNotes,
+                        onToggleOverdrive = { viewModel.toggleOverdrive() },
+                        onOpenVoiceStudio = { viewModel.toggleVoiceStudio(true) },
+                        onTriggerStrobe = { viewModel.triggerStrobe() },
+                        onSaveNote = { viewModel.saveTacticalNote(it) },
+                        modifier = Modifier.testTag("tactical_power_bar")
+                    )
+                }
+
                 // 6. REAL-TIME GOOGLE MAPS INTELLIGENCE & NAVIGATION
                 item {
                     MapsNavigationWidget(
@@ -439,6 +455,23 @@ fun JarvisScreen(
                     initialDetails = uiState.bossProfile?.bossDetails ?: "",
                     isUpdateMode = !uiState.isFirstBootRequired,
                     onDismiss = { viewModel.closeSettingsDialog() }
+                )
+            }
+
+            // Voice & Personality Studio Dialog
+            if (uiState.isVoiceStudioVisible) {
+                VoiceStudioDialog(
+                    currentPreset = uiState.currentVoicePreset,
+                    pitch = uiState.voicePitch,
+                    speechRate = uiState.voiceSpeechRate,
+                    availableVoices = uiState.availableVoices,
+                    selectedVoiceName = uiState.selectedVoiceName,
+                    onSelectPreset = { viewModel.selectVoicePreset(it) },
+                    onSetPitch = { viewModel.setVoicePitch(it) },
+                    onSetSpeechRate = { viewModel.setVoiceSpeechRate(it) },
+                    onSelectVoiceByName = { viewModel.selectVoiceByName(it) },
+                    onTestVoice = { viewModel.testVoice() },
+                    onDismiss = { viewModel.toggleVoiceStudio(false) }
                 )
             }
         }

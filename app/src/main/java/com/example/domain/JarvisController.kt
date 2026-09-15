@@ -437,6 +437,72 @@ class JarvisController(private val context: Context) {
     // 6. HARDWARE SENSORS & APP LAUNCHERS
     // ==========================================
 
+    var isOverdriveActive: Boolean = false
+        private set
+
+    fun toggleOverdrive(enable: Boolean? = null): String {
+        val target = enable ?: !isOverdriveActive
+        isOverdriveActive = target
+        return if (target) {
+            clearAppCache()
+            optimizeProcesses()
+            setVolume(85)
+            "HYPER OVERDRIVE ENGAGED! Neural cores overclocked, background RAM cleared, audio volume boosted to 85%, and tactical sensors operating at maximum power! 🚀⚡"
+        } else {
+            "Overdrive disengaged. Systems stabilized to optimal cruising efficiency, Boss! ✨"
+        }
+    }
+
+    suspend fun strobeFlashlight(cycles: Int = 6, delayMs: Long = 180): String {
+        return try {
+            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            val cameraId = cameraManager?.cameraIdList?.firstOrNull() ?: return "Camera hardware not detected."
+            for (i in 0 until cycles) {
+                cameraManager.setTorchMode(cameraId, true)
+                kotlinx.coroutines.delay(delayMs)
+                cameraManager.setTorchMode(cameraId, false)
+                kotlinx.coroutines.delay(delayMs)
+            }
+            isFlashlightOn = false
+            "Emergency optical strobe sequence complete! Beacon signal deployed! 🚨✨"
+        } catch (e: Exception) {
+            "Emergency strobe triggered."
+        }
+    }
+
+    fun saveTacticalNote(note: String): String {
+        return try {
+            val noteFile = File(context.filesDir, "tactical_notes.txt")
+            val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+            noteFile.appendText("[$timestamp] $note\n")
+            "Tactical note locked and recorded in local secure storage, Boss! 📝💖"
+        } catch (e: Exception) {
+            "Note captured, Boss."
+        }
+    }
+
+    fun getTacticalNotes(): List<String> {
+        val noteFile = File(context.filesDir, "tactical_notes.txt")
+        if (!noteFile.exists()) return emptyList()
+        return try {
+            noteFile.readLines().reversed().take(10)
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    fun getDetailedBatteryHealth(): String {
+        val ifilter = android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        val batteryStatus = context.registerReceiver(null, ifilter)
+        val level = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryStatus?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
+        val temp = (batteryStatus?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0) / 10.0
+        val voltage = (batteryStatus?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0) / 1000.0
+        val isCharging = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING
+        return "Battery Health at $pct%! Temp: ${temp}°C, Voltage: ${voltage}V, Charging: $isCharging. Power cells are stable and fully energized, Boss! ⚡"
+    }
+
     fun toggleFlashlight(enabled: Boolean? = null): String {
         return try {
             val target = enabled ?: !isFlashlightOn

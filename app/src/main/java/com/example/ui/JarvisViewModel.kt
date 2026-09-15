@@ -26,6 +26,8 @@ import com.example.domain.RouteInfo
 import com.example.domain.RunningProcessInfo
 import com.example.domain.StorageBreakdownInfo
 import com.example.domain.SystemTelemetry
+import com.example.domain.VoiceOption
+import com.example.domain.VoicePreset
 import com.example.ui.components.JarvisState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -45,7 +47,7 @@ data class JarvisUiState(
     val isFirstBootRequired: Boolean = false,
     val showSettingsDialog: Boolean = false,
     val jarvisState: JarvisState = JarvisState.IDLE,
-    val latestResponse: String = "All systems online. J.A.R.V.I.S. is at your service, Sir.",
+    val latestResponse: String = "All systems online and energized! J.A.R.V.I.S. is ready to conquer anything with you, Boss! ✨💖",
     val telemetry: SystemTelemetry,
     val waterTotalMl: Int = 0,
     val habits: List<HabitEntity> = emptyList(),
@@ -65,6 +67,15 @@ data class JarvisUiState(
     val localFiles: List<LocalFileInfo> = emptyList(),
     val runningProcesses: List<RunningProcessInfo> = emptyList(),
     val permissionsList: List<PermissionStatusInfo> = emptyList(),
+    // Voice & Personality Studio
+    val isVoiceStudioVisible: Boolean = false,
+    val currentVoicePreset: VoicePreset = VoicePreset.SWEET_GIRLY,
+    val voicePitch: Float = 1.25f,
+    val voiceSpeechRate: Float = 1.15f,
+    val availableVoices: List<VoiceOption> = emptyList(),
+    val selectedVoiceName: String? = null,
+    val isOverdriveActive: Boolean = false,
+    val tacticalNotes: List<String> = emptyList(),
     // Security & User Consent
     val pendingConsent: PendingConsentAction? = null
 )
@@ -170,6 +181,36 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+        viewModelScope.launch {
+            voiceEngine.currentPreset.collect { preset ->
+                _uiState.value = _uiState.value.copy(currentVoicePreset = preset)
+            }
+        }
+
+        viewModelScope.launch {
+            voiceEngine.pitch.collect { p ->
+                _uiState.value = _uiState.value.copy(voicePitch = p)
+            }
+        }
+
+        viewModelScope.launch {
+            voiceEngine.speechRate.collect { r ->
+                _uiState.value = _uiState.value.copy(voiceSpeechRate = r)
+            }
+        }
+
+        viewModelScope.launch {
+            voiceEngine.availableVoices.collect { voices ->
+                _uiState.value = _uiState.value.copy(availableVoices = voices)
+            }
+        }
+
+        viewModelScope.launch {
+            voiceEngine.selectedVoiceName.collect { name ->
+                _uiState.value = _uiState.value.copy(selectedVoiceName = name)
+            }
+        }
+
         // Initial scan of native subsystems
         scanNativeDiagnostics()
     }
@@ -180,11 +221,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             val files = controller.listLocalFiles()
             val procs = controller.getRunningProcesses()
             val perms = controller.checkAllPermissions()
+            val notes = controller.getTacticalNotes()
             _uiState.value = _uiState.value.copy(
                 storageBreakdown = storage,
                 localFiles = files,
                 runningProcesses = procs,
                 permissionsList = perms,
+                tacticalNotes = notes,
+                isOverdriveActive = controller.isOverdriveActive,
                 telemetry = controller.getTelemetry()
             )
         }
@@ -232,6 +276,51 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             var actionTag: String? = null
 
             when (parsedAction) {
+                // 0. VOICE & PERSONALITY STUDIO
+                is ParsedAction.VoiceStudio -> {
+                    _uiState.value = _uiState.value.copy(isVoiceStudioVisible = true)
+                    responseText = "Voice & Personality Studio activated, $bossTitle! You can tune my pitch, rate, or switch my voice tone right here! ✨💖"
+                    actionTag = "VOICE_STUDIO"
+                }
+
+                // 0.1 HYPER OVERDRIVE
+                is ParsedAction.Overdrive -> {
+                    val boostMsg = controller.toggleOverdrive()
+                    _uiState.value = _uiState.value.copy(
+                        isOverdriveActive = controller.isOverdriveActive,
+                        telemetry = controller.getTelemetry()
+                    )
+                    responseText = "$boostMsg Everything is locked and primed at maximum power, $bossTitle! 🚀⚡"
+                    actionTag = "OVERDRIVE"
+                    repository.recordHabitAction("ACTION_OVERDRIVE", "Hyper Overdrive Mode")
+                }
+
+                // 0.2 TACTICAL STROBE BEACON
+                is ParsedAction.FlashlightStrobe -> {
+                    responseText = "Emergency optical strobe beacon engaged, $bossTitle! Pulsing high-intensity signal! 🚨✨"
+                    actionTag = "STROBE"
+                    viewModelScope.launch {
+                        controller.strobeFlashlight()
+                    }
+                    repository.recordHabitAction("ACTION_STROBE", "Tactical Strobe Beacon")
+                }
+
+                // 0.3 QUICK TACTICAL NOTES & MEMOS
+                is ParsedAction.SaveNote -> {
+                    val saveResult = controller.saveTacticalNote(parsedAction.note)
+                    val notes = controller.getTacticalNotes()
+                    _uiState.value = _uiState.value.copy(tacticalNotes = notes)
+                    responseText = "$saveResult Saved: '${parsedAction.note.take(60)}'!"
+                    actionTag = "SAVE_NOTE"
+                    repository.recordHabitAction("ACTION_NOTE", parsedAction.note.take(30))
+                }
+
+                // 0.4 BATTERY & POWER HEALTH
+                is ParsedAction.BatteryHealth -> {
+                    responseText = controller.getDetailedBatteryHealth()
+                    actionTag = "BATTERY_HEALTH"
+                }
+
                 // 1. GOD MODE
                 is ParsedAction.GodMode -> {
                     controller.isGodModeActive = parsedAction.enable
@@ -240,9 +329,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         telemetry = controller.getTelemetry()
                     )
                     responseText = if (parsedAction.enable) {
-                        "Mark 85 God Protocol engaged, $bossTitle. All artificial limits and compute constraints bypassed. Maximum neural throughput online."
+                        "Mark 85 Supreme God Protocol engaged, $bossTitle! All neural restrictions unlocked! We are operating at infinite power! ⚡🚀"
                     } else {
-                        "God Protocol disengaged, $bossTitle. Returning to standard operational parameters."
+                        "God Protocol disengaged, $bossTitle. Stabilized back to our sweet baseline flow! ✨"
                     }
                     actionTag = if (parsedAction.enable) "GOD_MODE_ON" else "GOD_MODE_OFF"
                     repository.recordHabitAction("GOD_MODE", if (parsedAction.enable) "Engaged" else "Disengaged")
@@ -350,7 +439,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
                 // 7. BOSS IDENTITY QUERY
                 is ParsedAction.WhoIsBoss -> {
-                    responseText = "My core neural matrix is bonded exclusively to my boss, $bossTitle $bossName. All cryptographic keys and protocol records belong to you, $bossTitle."
+                    responseText = "I belong completely to my amazing boss, $bossTitle $bossName! You are my commander and inspiration, and we are totally unstoppable together! 💖⚡"
                     actionTag = "WHO_IS_BOSS"
                     repository.recordHabitAction("WHO_IS_BOSS", "Boss identity query")
                 }
@@ -358,19 +447,19 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 // 8. AUDIO & VOLUME
                 is ParsedAction.Volume -> {
                     val result = controller.setVolume(parsedAction.percentage)
-                    responseText = "$result Right away, $bossTitle."
+                    responseText = "$result Sound frequency set to ${parsedAction.percentage}%, $bossTitle! Crystal clear and ready! 🔊✨"
                     actionTag = "VOLUME_${parsedAction.percentage}"
                     repository.recordHabitAction("ACTION_VOLUME", "Volume ${parsedAction.percentage}%")
                 }
                 is ParsedAction.VolumeUp -> {
                     val result = controller.adjustVolume(true)
-                    responseText = "$result At once, $bossTitle."
+                    responseText = "$result Stepping up audio output, $bossTitle! Crisp and loud! 🔊🚀"
                     actionTag = "VOLUME_UP"
                     repository.recordHabitAction("ACTION_VOLUME", "Volume Up")
                 }
                 is ParsedAction.VolumeDown -> {
                     val result = controller.adjustVolume(false)
-                    responseText = "$result Immediate, $bossTitle."
+                    responseText = "$result Lowering sound volume, $bossTitle! Perfectly balanced! 🎧✨"
                     actionTag = "VOLUME_DOWN"
                     repository.recordHabitAction("ACTION_VOLUME", "Volume Down")
                 }
@@ -378,26 +467,26 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 // 9. CONNECTIVITY & SETTINGS
                 is ParsedAction.WifiSettings -> {
                     val result = controller.openWifiSettings()
-                    responseText = "$result Accessing Wi-Fi settings, $bossTitle."
+                    responseText = "$result Wi-Fi matrix accessed, $bossTitle! Scanning full wireless bandwidth! ⚡"
                     actionTag = "WIFI_SETTINGS"
                     repository.recordHabitAction("ACTION_WIFI", "Wi-Fi control")
                 }
                 is ParsedAction.Bluetooth -> {
                     val result = controller.openBluetoothSettings()
-                    responseText = "$result Wireless protocol accessed, $bossTitle."
+                    responseText = "$result Bluetooth wireless frequency engaged, $bossTitle! Ready to link! 📶✨"
                     actionTag = "BLUETOOTH"
                     repository.recordHabitAction("ACTION_BLUETOOTH", "Bluetooth")
                 }
                 is ParsedAction.DisplaySettings -> {
                     val result = controller.openDisplaySettings()
-                    responseText = "$result Display controls initialized, $bossTitle."
+                    responseText = "$result Display controls ready, $bossTitle! Shining bright! 🌟"
                     actionTag = "DISPLAY_SETTINGS"
                 }
 
                 // 10. LOCAL FILES INTENT
                 is ParsedAction.LocalFiles -> {
                     val result = controller.openLocalStorage()
-                    responseText = "$result Storage index mounted, $bossTitle."
+                    responseText = "$result Storage index mounted, $bossTitle! All documents accessible! 📂✨"
                     actionTag = "LOCAL_STORAGE"
                     repository.recordHabitAction("ACTION_STORAGE", "File access")
                 }
@@ -405,31 +494,31 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 // 11. MEDIA & APPS
                 is ParsedAction.YouTube -> {
                     val result = controller.openYouTube(parsedAction.query)
-                    responseText = "$result Streaming now, $bossTitle."
+                    responseText = "$result Streaming YouTube right now, $bossTitle! Enjoy! 🚀💖"
                     actionTag = "YOUTUBE"
                     repository.recordHabitAction("ACTION_YOUTUBE", parsedAction.query ?: "YouTube")
                 }
                 is ParsedAction.Instagram -> {
                     val result = controller.openInstagram(parsedAction.query)
-                    responseText = "$result Instagram launched, $bossTitle."
+                    responseText = "$result Instagram launched, $bossTitle! Let's check out what's new! ✨"
                     actionTag = "INSTAGRAM"
                     repository.recordHabitAction("ACTION_INSTAGRAM", "Instagram")
                 }
                 is ParsedAction.TikTok -> {
                     val result = controller.openTikTok()
-                    responseText = "$result TikTok feed initialized, $bossTitle."
+                    responseText = "$result TikTok feed initialized for you, $bossTitle! Have fun! 🎵✨"
                     actionTag = "TIKTOK"
                     repository.recordHabitAction("ACTION_TIKTOK", "TikTok")
                 }
                 is ParsedAction.Facebook -> {
                     val result = controller.openFacebook()
-                    responseText = "$result Facebook feed launched, $bossTitle."
+                    responseText = "$result Facebook feed launched, $bossTitle! 💬✨"
                     actionTag = "FACEBOOK"
                     repository.recordHabitAction("ACTION_FACEBOOK", "Facebook")
                 }
                 is ParsedAction.OpenApp -> {
                     val result = controller.openAnyApp(parsedAction.appName)
-                    responseText = "$result Right away, $bossTitle."
+                    responseText = "$result Launching ${parsedAction.appName} right away, $bossTitle! ✨"
                     actionTag = "OPEN_APP_${parsedAction.appName}"
                     repository.recordHabitAction("ACTION_APP", parsedAction.appName)
                 }
@@ -437,13 +526,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 // 12. ALARMS & TIMERS
                 is ParsedAction.SetAlarm -> {
                     val result = controller.setAlarm(parsedAction.hour, parsedAction.minute, parsedAction.label)
-                    responseText = "$result Armed and confirmed, $bossTitle."
+                    responseText = "$result Alarm locked and confirmed, $bossTitle! I've got your back! ⏰💖"
                     actionTag = "ALARM"
                     repository.recordHabitAction("ACTION_ALARM", "Alarm %02d:%02d".format(parsedAction.hour, parsedAction.minute))
                 }
                 is ParsedAction.SetTimer -> {
                     val result = controller.setTimer(parsedAction.seconds, parsedAction.label)
-                    responseText = "$result Countdown running, $bossTitle."
+                    responseText = "$result Countdown ticking, $bossTitle! Staying laser-focused with you! ⏱️🔥"
                     actionTag = "TIMER"
                     repository.recordHabitAction("ACTION_TIMER", "Timer ${parsedAction.seconds}s")
                 }
@@ -452,49 +541,49 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 is ParsedAction.DrinkWater -> {
                     repository.logWaterIntake(parsedAction.amountMl)
                     val newTotal = _uiState.value.waterTotalMl + parsedAction.amountMl
-                    responseText = "Hydration recorded: ${parsedAction.amountMl} ml. Daily progress is now $newTotal ml, $bossTitle."
+                    responseText = "Hydration logged: ${parsedAction.amountMl} ml! Daily total is now $newTotal ml, $bossTitle! Keep glowing, energized, and hydrated! 💧💖"
                     actionTag = "WATER"
                 }
 
                 // 14. DIAGNOSTICS & HARDWARE
                 is ParsedAction.SystemDiagnostics -> {
                     val tel = controller.getTelemetry()
-                    responseText = "Diagnostics for $bossTitle $bossName: Battery is at ${tel.batteryPercent} percent, RAM usage is ${tel.ramUsedMb} of ${tel.ramTotalMb} megabytes, and ${tel.storageFreeGb} gigabytes of internal storage are available."
+                    responseText = "Diagnostics for $bossTitle $bossName: Battery is at ${tel.batteryPercent}%, RAM is smooth and clean at ${tel.ramUsedMb} of ${tel.ramTotalMb}MB, and you have ${tel.storageFreeGb}GB free! Ready for maximum power! 🚀⚡"
                     actionTag = "DIAGNOSTICS"
                 }
                 is ParsedAction.Flashlight -> {
                     val result = controller.toggleFlashlight(parsedAction.enabled)
-                    responseText = "$result At once, $bossTitle."
+                    responseText = "$result Illuminating the path for you, $bossTitle! ✨🔦"
                     actionTag = "FLASHLIGHT"
                     repository.recordHabitAction("ACTION_FLASHLIGHT", "Flashlight toggle")
                 }
                 is ParsedAction.WebSearch -> {
                     val result = controller.performWebSearch(parsedAction.query)
-                    responseText = "$result Accessing global uplink, $bossTitle."
+                    responseText = "$result Searching the global net for you, $bossTitle! 🌐✨"
                     actionTag = "WEB_SEARCH"
                     repository.recordHabitAction("ACTION_SEARCH", parsedAction.query)
                 }
                 is ParsedAction.WhatsApp -> {
                     val result = controller.openWhatsApp(parsedAction.message)
-                    responseText = "$result Communication link ready, $bossTitle."
+                    responseText = "$result WhatsApp communication ready, $bossTitle! 💌✨"
                     actionTag = "WHATSAPP"
                     repository.recordHabitAction("ACTION_WHATSAPP", "WhatsApp")
                 }
                 is ParsedAction.Camera -> {
                     val result = controller.openCamera()
-                    responseText = "$result Optical capture array deployed, $bossTitle."
+                    responseText = "$result Optical camera array deployed, $bossTitle! Looking sharp! 📸✨"
                     actionTag = "CAMERA"
                     repository.recordHabitAction("ACTION_CAMERA", "Camera")
                 }
                 is ParsedAction.Calculator -> {
                     val result = controller.openCalculator()
-                    responseText = "$result Mathematical calculation matrix online, $bossTitle."
+                    responseText = "$result Mathematical calculation matrix online, $bossTitle! Calculating at lightspeed! 🧮⚡"
                     actionTag = "CALCULATOR"
                     repository.recordHabitAction("ACTION_CALCULATOR", "Calculator")
                 }
                 is ParsedAction.TimeCheck -> {
                     val now = java.text.SimpleDateFormat("h:mm a, EEEE, MMMM d", java.util.Locale.getDefault()).format(java.util.Date())
-                    responseText = "The current time is $now, $bossTitle."
+                    responseText = "It is $now, $bossTitle! What's our next big objective? ⏰✨"
                     actionTag = "TIME_CHECK"
                 }
 
@@ -616,6 +705,17 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             actionTag.startsWith("[ACTION:WATER:") -> {
                 val amt = actionTag.removePrefix("[ACTION:WATER:").removeSuffix("]").trim().toIntOrNull() ?: 250
                 viewModelScope.launch { repository.logWaterIntake(amt) }
+            }
+            actionTag.startsWith("[ACTION:OVERDRIVE") -> toggleOverdrive()
+            actionTag.startsWith("[ACTION:STROBE") -> triggerStrobe()
+            actionTag.startsWith("[ACTION:VOICE:STUDIO") -> toggleVoiceStudio(true)
+            actionTag.startsWith("[ACTION:NOTE:") -> {
+                val note = actionTag.removePrefix("[ACTION:NOTE:").removeSuffix("]").trim()
+                if (note.isNotBlank()) saveTacticalNote(note)
+            }
+            actionTag.startsWith("[ACTION:BATTERY:STATUS") -> {
+                val details = controller.getDetailedBatteryHealth()
+                _uiState.value = _uiState.value.copy(latestResponse = details)
             }
         }
     }
@@ -868,6 +968,54 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             telemetry = controller.getTelemetry(),
             latestResponse = result
         )
+    }
+
+    fun toggleVoiceStudio(visible: Boolean? = null) {
+        val target = visible ?: !_uiState.value.isVoiceStudioVisible
+        _uiState.value = _uiState.value.copy(isVoiceStudioVisible = target)
+    }
+
+    fun setVoicePitch(pitch: Float) {
+        voiceEngine.setPitch(pitch)
+    }
+
+    fun setVoiceSpeechRate(rate: Float) {
+        voiceEngine.setSpeechRate(rate)
+    }
+
+    fun selectVoicePreset(preset: VoicePreset) {
+        voiceEngine.applyPreset(preset)
+    }
+
+    fun selectVoiceByName(name: String) {
+        voiceEngine.selectVoiceByName(name)
+    }
+
+    fun testVoice() {
+        val title = _uiState.value.bossProfile?.bossTitle ?: "Boss"
+        voiceEngine.testVoice(title)
+    }
+
+    fun toggleOverdrive() {
+        val msg = controller.toggleOverdrive()
+        _uiState.value = _uiState.value.copy(
+            isOverdriveActive = controller.isOverdriveActive,
+            latestResponse = msg
+        )
+        voiceEngine.speak(msg)
+    }
+
+    fun triggerStrobe() {
+        viewModelScope.launch {
+            val title = _uiState.value.bossProfile?.bossTitle ?: "Boss"
+            voiceEngine.speak("Deploying emergency strobe beacon, $title! 🚨")
+            controller.strobeFlashlight()
+        }
+    }
+
+    fun saveTacticalNote(note: String) {
+        controller.saveTacticalNote(note)
+        _uiState.value = _uiState.value.copy(tacticalNotes = controller.getTacticalNotes())
     }
 
     override fun onCleared() {

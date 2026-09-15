@@ -64,4 +64,35 @@ class ExampleUnitTest {
         assertTrue(action is ParsedAction.Volume)
         assertEquals(80, (action as ParsedAction.Volume).percentage)
     }
+
+    @Test
+    fun testParseOverdrive() {
+        val action = OfflineCommandParser.parse("Jarvis activate overdrive mode")
+        assertTrue(action is ParsedAction.Overdrive)
+    }
+
+    @Test
+    fun testParseVoiceStudio() {
+        val action = OfflineCommandParser.parse("open voice studio and change voice")
+        assertTrue(action is ParsedAction.VoiceStudio)
+    }
+
+    @Test
+    fun testParseFlashlightStrobe() {
+        val action = OfflineCommandParser.parse("emergency tactical strobe light")
+        assertTrue(action is ParsedAction.FlashlightStrobe)
+    }
+
+    @Test
+    fun testParseSaveNote() {
+        val action = OfflineCommandParser.parse("take note buy titanium armor")
+        assertTrue(action is ParsedAction.SaveNote)
+        assertEquals("buy titanium armor", (action as ParsedAction.SaveNote).note)
+    }
+
+    @Test
+    fun testParseBatteryHealth() {
+        val action = OfflineCommandParser.parse("check battery health and power")
+        assertTrue(action is ParsedAction.BatteryHealth)
+    }
 }

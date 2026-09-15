@@ -41,6 +41,13 @@ sealed class ParsedAction {
     object CheckPermissions : ParsedAction()
     object DisplaySettings : ParsedAction()
     
+    // Advanced Capabilities & Voice Controls
+    object Overdrive : ParsedAction()
+    object FlashlightStrobe : ParsedAction()
+    object VoiceStudio : ParsedAction()
+    data class SaveNote(val note: String) : ParsedAction()
+    object BatteryHealth : ParsedAction()
+    
     data class Conversational(val text: String) : ParsedAction()
 }
 
@@ -48,6 +55,52 @@ object OfflineCommandParser {
 
     fun parse(rawText: String): ParsedAction {
         val text = rawText.lowercase(Locale.US).trim()
+
+        // 0. VOICE & PERSONALITY STUDIO
+        if (text.contains("voice studio") || text.contains("voice setting") || text.contains("change voice") || 
+            text.contains("sweet voice") || text.contains("girly voice") || text.contains("tune voice") || 
+            text.contains("voice profile") || text.contains("how do you sound")
+        ) {
+            return ParsedAction.VoiceStudio
+        }
+
+        // 0.1 OVERDRIVE / HYPER BOOST
+        if (text.contains("overdrive") || text.contains("boost performance") || text.contains("hyper boost") || 
+            text.contains("maximum power") || text.contains("turbo mode") || text.contains("overclock") || text.contains("boost phone")
+        ) {
+            return ParsedAction.Overdrive
+        }
+
+        // 0.2 EMERGENCY BEACON / STROBE
+        if (text.contains("strobe") || text.contains("emergency beacon") || text.contains("sos light") || 
+            text.contains("beacon light") || text.contains("blink light") || text.contains("flashing light")
+        ) {
+            return ParsedAction.FlashlightStrobe
+        }
+
+        // 0.3 QUICK TACTICAL NOTES & MEMOS
+        if (text.startsWith("take a note ") || text.startsWith("take note ") || text.startsWith("save note ") || text.startsWith("quick note ") || 
+            text.startsWith("remember that ") || text.startsWith("note down ") || text.startsWith("write down ") || text.startsWith("note ")
+        ) {
+            val noteContent = text
+                .removePrefix("take a note ")
+                .removePrefix("take note ")
+                .removePrefix("save note ")
+                .removePrefix("quick note ")
+                .removePrefix("remember that ")
+                .removePrefix("note down ")
+                .removePrefix("write down ")
+                .removePrefix("note ")
+                .trim()
+            if (noteContent.isNotBlank()) {
+                return ParsedAction.SaveNote(noteContent)
+            }
+        }
+
+        // 0.4 BATTERY HEALTH
+        if (text.contains("battery health") || text.contains("battery status") || text.contains("power level") || text.contains("power stats")) {
+            return ParsedAction.BatteryHealth
+        }
 
         // 1. GOD MODE CONTROLS
         if (text.contains("god mode") || text.contains("god protocol") || text.contains("supreme protocol") || text.contains("mark 85")) {
