@@ -48,6 +48,16 @@ sealed class ParsedAction {
     data class SaveNote(val note: String) : ParsedAction()
     object BatteryHealth : ParsedAction()
     
+    // Creative & AI Studio Suites
+    data class CreateImage(val prompt: String) : ParsedAction()
+    data class GenerateVideo(val prompt: String) : ParsedAction()
+    data class GenerateMusic(val prompt: String) : ParsedAction()
+    object TranscribeAudio : ParsedAction()
+    data class GeminiChat(val initialPrompt: String? = null) : ParsedAction()
+    object LiveVoice : ParsedAction()
+    object CloudSync : ParsedAction()
+    data class MapsGrounding(val query: String) : ParsedAction()
+
     data class Conversational(val text: String) : ParsedAction()
 }
 
@@ -100,6 +110,90 @@ object OfflineCommandParser {
         // 0.4 BATTERY HEALTH
         if (text.contains("battery health") || text.contains("battery status") || text.contains("power level") || text.contains("power stats")) {
             return ParsedAction.BatteryHealth
+        }
+
+        // 0.5 CREATE & EDIT IMAGES (gemini-3.1-flash-image-preview)
+        if (text.startsWith("create image ") || text.startsWith("generate image ") || text.startsWith("create an image of ") ||
+            text.startsWith("generate an image of ") || text.startsWith("draw ") || text.startsWith("make an image of ") ||
+            text.startsWith("edit image ") || text.startsWith("hologram image ")
+        ) {
+            val prompt = text
+                .removePrefix("create an image of ")
+                .removePrefix("generate an image of ")
+                .removePrefix("make an image of ")
+                .removePrefix("create image ")
+                .removePrefix("generate image ")
+                .removePrefix("edit image ")
+                .removePrefix("hologram image ")
+                .removePrefix("draw ")
+                .trim()
+            if (prompt.isNotBlank()) return ParsedAction.CreateImage(prompt)
+        }
+
+        // 0.6 VEO 3 VIDEO GENERATION (veo-3.1-fast-generate-preview)
+        if (text.startsWith("generate video ") || text.startsWith("create video ") || text.startsWith("make a video of ") ||
+            text.startsWith("generate a video of ") || text.startsWith("veo video ") || text.startsWith("animate photo ") ||
+            text.startsWith("create a video ")
+        ) {
+            val prompt = text
+                .removePrefix("generate a video of ")
+                .removePrefix("create a video of ")
+                .removePrefix("make a video of ")
+                .removePrefix("generate video ")
+                .removePrefix("create video ")
+                .removePrefix("veo video ")
+                .removePrefix("animate photo ")
+                .removePrefix("create a video ")
+                .trim()
+            if (prompt.isNotBlank()) return ParsedAction.GenerateVideo(prompt)
+        }
+
+        // 0.7 GENERATE MUSIC (Lyria 3)
+        if (text.startsWith("generate music ") || text.startsWith("make music ") || text.startsWith("compose music ") ||
+            text.startsWith("create a song ") || text.startsWith("generate song ") || text.startsWith("play lyria ") ||
+            text.startsWith("lyria music ")
+        ) {
+            val prompt = text
+                .removePrefix("generate music ")
+                .removePrefix("make music ")
+                .removePrefix("compose music ")
+                .removePrefix("create a song ")
+                .removePrefix("generate song ")
+                .removePrefix("play lyria ")
+                .removePrefix("lyria music ")
+                .trim()
+            if (prompt.isNotBlank()) return ParsedAction.GenerateMusic(prompt)
+        }
+
+        // 0.8 TRANSCRIBE AUDIO (gemini-3.5-transcribe)
+        if (text.contains("transcribe audio") || text.contains("transcribe my voice") || text.contains("speech to text") ||
+            text.contains("audio transcription") || text.contains("record and transcribe")
+        ) {
+            return ParsedAction.TranscribeAudio
+        }
+
+        // 0.9 GEMINI MULTI-TURN CHAT & LIVE VOICE
+        if (text == "live voice" || text.contains("start live voice") || text.contains("live conversation") || text.contains("talk live")) {
+            return ParsedAction.LiveVoice
+        }
+
+        if (text.startsWith("chat with gemini") || text.startsWith("open chat") || text.startsWith("ask gemini pro ") ||
+            text.startsWith("gemini chat") || text == "chatbot" || text.startsWith("ask gemini ")
+        ) {
+            val initial = text
+                .removePrefix("ask gemini pro ")
+                .removePrefix("ask gemini ")
+                .removePrefix("chat with gemini ")
+                .removePrefix("gemini chat ")
+                .trim()
+            return ParsedAction.GeminiChat(if (initial.isNotBlank() && initial != "chatbot" && initial != "open chat") initial else null)
+        }
+
+        // 0.10 FIREBASE & CLOUD AUTH / SYNC
+        if (text.contains("google sign in") || text.contains("sign in with google") || text.contains("firebase") ||
+            text.contains("cloud sync") || text.contains("backup to cloud") || text.contains("sync firestore")
+        ) {
+            return ParsedAction.CloudSync
         }
 
         // 1. GOD MODE CONTROLS

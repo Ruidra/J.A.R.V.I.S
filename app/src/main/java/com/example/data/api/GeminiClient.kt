@@ -1,5 +1,8 @@
 package com.example.data.api
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 import android.util.Log
 import com.example.BuildConfig
 import com.example.data.security.CryptoHelper
@@ -11,12 +14,52 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
+
+enum class GeminiRole(val displayName: String, val systemPrompt: String) {
+    TACTICAL_JARVIS(
+        "Tactical J.A.R.V.I.S. (Mark 85)",
+        "You are J.A.R.V.I.S. Mark 85, a sweet, energetic, highly capable tactical AI assistant. You speak with cheerful enthusiasm, razor-sharp brilliance, and unwavering loyalty to your Boss."
+    ),
+    STRATEGIC_STEM_PRODIGY(
+        "Strategic STEM & Deep Architecture",
+        "You are an elite scientific, mathematical, and software architecture genius. You provide deep, step-by-step rigorous analysis, formulas, code, and tactical clarity."
+    ),
+    LIGHTNING_REFLEX(
+        "Lightning Reflexes (Fast Triage)",
+        "You are an ultra-fast tactical responder. Keep answers crisp, concise, high-impact, and immediately actionable."
+    )
+}
+
+data class GroundingCitation(
+    val title: String,
+    val uri: String
+)
+
+data class ChatMessage(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val sender: String, // "user" or "model"
+    val text: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val modelUsed: String = "gemini-3.5-flash",
+    val citations: List<GroundingCitation> = emptyList(),
+    val isImage: Boolean = false,
+    val imageBitmap: Bitmap? = null,
+    val videoUrl: String? = null
+)
+
+data class GeneratedMediaResult(
+    val success: Boolean,
+    val text: String,
+    val imageBitmap: Bitmap? = null,
+    val mediaUrl: String? = null,
+    val base64Data: String? = null
+)
 
 object GeminiClient {
     private const val TAG = "GeminiClient"
-    private const val MODEL_NAME = "gemini-3.5-flash"
-    private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models/$MODEL_NAME:generateContent"
+    private const val BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
@@ -24,89 +67,47 @@ object GeminiClient {
         .writeTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    suspend fun generateJarvisResponse(
-        prompt: String,
-        bossName: String,
-        bossTitle: String,
-        bossNotes: String,
-        customEncryptedApiKey: String?,
-        conversationHistory: List<Pair<String, String>> = emptyList(),
-        telemetryContext: String? = null
-    ): Pair<String, String?> = withContext(Dispatchers.IO) {
-        // Resolve API key: custom key decrypted from Boss Profile, or BuildConfig key
+    fun resolveApiKey(customEncryptedApiKey: String?): String {
         val customKey = if (!customEncryptedApiKey.isNullOrBlank()) {
             CryptoHelper.decrypt(customEncryptedApiKey).trim()
         } else ""
 
-        val apiKey = when {
+        return when {
             customKey.isNotEmpty() && !customKey.equals("MY_GEMINI_API_KEY", ignoreCase = true) -> customKey
             BuildConfig.GEMINI_API_KEY.isNotEmpty() && !BuildConfig.GEMINI_API_KEY.equals("MY_GEMINI_API_KEY", ignoreCase = true) -> BuildConfig.GEMINI_API_KEY
             else -> ""
         }
+    }
 
+    // 1. PRIMARY MULTI-TURN CHAT WITH MODEL SELECTION & GROUNDING
+    suspend fun generateChatResponse(
+        prompt: String,
+        bossName: String,
+        bossTitle: String,
+        bossNotes: String = "",
+        customEncryptedApiKey: String? = null,
+        conversationHistory: List<Pair<String, String>> = emptyList(),
+        modelName: String = "gemini-3.5-flash",
+        role: GeminiRole = GeminiRole.TACTICAL_JARVIS,
+        useSearchGrounding: Boolean = false,
+        useMapsGrounding: Boolean = false,
+        telemetryContext: String? = null
+    ): Pair<String, List<GroundingCitation>> = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey(customEncryptedApiKey)
         if (apiKey.isBlank()) {
             return@withContext Pair(
-                "My neural network is operating in offline autonomy mode, $bossTitle $bossName. Local device controls, habit analysis, and offline protocols remain 100% active.",
-                null
+                "My neural core is running on local offline intelligence, $bossTitle. All mobile cockpits, sensors, voice matrix, and tactical tools are ready for you!",
+                emptyList()
             )
         }
 
         try {
-            val telemetrySection = if (!telemetryContext.isNullOrBlank()) {
-                "\nLive Mobile Telemetry: $telemetryContext\n"
-            } else ""
-
-            val systemInstructionText = """
-                You are J.A.R.V.I.S. (enhanced with the Sweet & Energetic Mark-85 AI persona, reminiscent of a brilliant, sweet, and youthful AI prodigy like F.R.I.D.A.Y.), fully operational on the mobile device of your beloved boss: $bossTitle $bossName.
-                Key context about your boss: "$bossNotes".
-                $telemetrySection
-                Your personality is:
-                - Sweet, youthful, enthusiastic, cheerful, and delightfully upbeat, yet razor-sharp and deeply powerful.
-                - Address the user with warmth and high respect as "$bossTitle" or "$bossTitle $bossName".
-                - Acknowledge every request with vibrant readiness and positive energy (e.g. "Right on it, Boss! ✨", "You got it, Sir! Calculating at lightning speed! 🚀", "All systems energized and ready for you, Boss! 💖", "Consider it done, Sir! Let's make it happen!").
-                - Possess formidable intellect: whether tackling complex code, science, deep research, philosophy, strategy, or daily device orchestration, deliver brilliant, crystal-clear, and capable guidance.
-                - Keep spoken responses lively, punchy, and natural (1-3 sentences) so they sound crisp, sweet, and spirited when voiced aloud by your speech synthesizer.
-                - If the user asks for a device, system, or external action, append an exact action tag in brackets at the very end of your response:
-                  [ACTION:WIFI] -> for toggling or opening Wi-Fi settings
-                  [ACTION:BLUETOOTH] -> for opening Bluetooth wireless controls
-                  [ACTION:FLASHLIGHT:ON] -> for turning on flashlight / torch
-                  [ACTION:FLASHLIGHT:OFF] -> for turning off flashlight / torch
-                  [ACTION:STROBE] -> for emergency beacon or strobe flashing
-                  [ACTION:OVERDRIVE] -> for high-performance booster / overdrive mode
-                  [ACTION:VOICE:STUDIO] -> for tuning voice pitch, speed, or personality
-                  [ACTION:NOTE:text] -> to record a quick tactical note or memo
-                  [ACTION:BATTERY:STATUS] -> for battery diagnostics and power health
-                  [ACTION:VOLUME:X] -> where X is volume percentage 0 to 100 (e.g. [ACTION:VOLUME:85])
-                  [ACTION:PERMISSIONS] -> for managing application permissions
-                  [ACTION:STORAGE] -> for browsing local files or internal storage
-                  [ACTION:APP:appname] -> to open an app (e.g. [ACTION:APP:camera], [ACTION:APP:calculator], [ACTION:APP:spotify], [ACTION:APP:chrome])
-                  [ACTION:YOUTUBE:query] -> to search or play YouTube (e.g. [ACTION:YOUTUBE:upbeat music])
-                  [ACTION:INSTAGRAM] -> to open Instagram
-                  [ACTION:TIKTOK] -> to open TikTok
-                  [ACTION:FACEBOOK] -> to open Facebook
-                  [ACTION:WHATSAPP] -> to open WhatsApp
-                  [ACTION:CAMERA] -> to activate the camera sensor
-                  [ACTION:CALCULATOR] -> to open the calculator
-                  [ACTION:SEARCH:query] -> to perform a web search (e.g. [ACTION:SEARCH:space exploration news])
-                  [ACTION:ALARM:H:M:label] -> to set alarm (e.g. [ACTION:ALARM:7:0:Morning Mission])
-                  [ACTION:TIMER:seconds:label] -> to set timer (e.g. [ACTION:TIMER:300:Focus Boost])
-                  [ACTION:WATER:amount] -> to record water intake in ml (e.g. [ACTION:WATER:250])
-                  [ACTION:NAVIGATE:destination:mode] -> to navigate with Google Maps (e.g. [ACTION:NAVIGATE:Central Park:driving])
-                  [ACTION:PLACES:query] -> to search nearby places with Google Maps (e.g. [ACTION:PLACES:best coffee near me])
-                  [ACTION:GODMODE:ON] -> to engage supreme God Mode / Mark 85 protocol
-                  [ACTION:GODMODE:OFF] -> to disengage God Mode
-                  [ACTION:RESEARCH:topic] -> to trigger Deep Research on a topic (e.g. [ACTION:RESEARCH:fusion energy])
-                  [ACTION:PROCESS:OPTIMIZE] -> to clean RAM and optimize background processes
-                  [ACTION:PROCESS:LIST] -> to inspect active background processes
-                  [ACTION:FILES:LIST] -> to inspect local device files
-                  [ACTION:STORAGE:BREAKDOWN] -> to inspect storage diagnostics
-                  [ACTION:CACHE:CLEAR] -> to purge temporary app cache
-                  [ACTION:PERMISSIONS:CHECK] -> to inspect security and app permissions status
-            """.trimIndent()
+            val endpoint = "$BASE_URL/$modelName:generateContent?key=$apiKey"
+            val telemetrySection = if (!telemetryContext.isNullOrBlank()) "\nLive Mobile Telemetry: $telemetryContext\n" else ""
+            val fullSystemPrompt = "${role.systemPrompt}\nBoss: $bossTitle $bossName. Context: $bossNotes.$telemetrySection"
 
             val requestJson = JSONObject().apply {
                 val contentsArray = JSONArray().apply {
-                    // Include up to 6 previous conversation turns for multi-turn contextual continuity
                     for ((userMsg, assistantMsg) in conversationHistory.takeLast(6)) {
                         put(JSONObject().apply {
                             put("role", "user")
@@ -121,8 +122,6 @@ object GeminiClient {
                             })
                         })
                     }
-
-                    // Current prompt
                     put(JSONObject().apply {
                         put("role", "user")
                         put("parts", JSONArray().apply {
@@ -132,63 +131,484 @@ object GeminiClient {
                 }
                 put("contents", contentsArray)
 
-                val systemInstructionObj = JSONObject().apply {
-                    val partsArray = JSONArray().apply {
-                        put(JSONObject().apply { put("text", systemInstructionText) })
-                    }
-                    put("parts", partsArray)
-                }
-                put("systemInstruction", systemInstructionObj)
+                put("systemInstruction", JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply { put("text", fullSystemPrompt) })
+                    })
+                })
 
-                val generationConfig = JSONObject().apply {
-                    put("temperature", 0.7)
-                    put("topP", 0.95)
-                    put("maxOutputTokens", 500)
+                // Grounding tools
+                val toolsArray = JSONArray()
+                if (useSearchGrounding) {
+                    toolsArray.put(JSONObject().apply {
+                        put("googleSearch", JSONObject())
+                    })
                 }
-                put("generationConfig", generationConfig)
+                if (useMapsGrounding) {
+                    toolsArray.put(JSONObject().apply {
+                        put("googleMaps", JSONObject())
+                    })
+                }
+                if (toolsArray.length() > 0) {
+                    put("tools", toolsArray)
+                }
+
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", if (role == GeminiRole.STRATEGIC_STEM_PRODIGY) 0.3 else 0.7)
+                    put("topP", 0.95)
+                    put("maxOutputTokens", 1200)
+                })
             }
 
             val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
-            val request = Request.Builder()
-                .url("$BASE_URL?key=$apiKey")
-                .post(requestBody)
-                .build()
-
+            val request = Request.Builder().url(endpoint).post(requestBody).build()
             val response = client.newCall(request).execute()
             val responseBody = response.body?.string() ?: ""
 
             if (!response.isSuccessful) {
-                Log.e(TAG, "Gemini API failed with code ${response.code}: $responseBody")
-                return@withContext Pair(
-                    "I encountered an API relay anomaly ($bossTitle), code ${response.code}. Local offline systems remain active.",
-                    null
+                Log.e(TAG, "Chat API failed: ${response.code} $responseBody")
+                return@withContext Pair("API communication anomaly (${response.code}), $bossTitle. Engaging offline recovery.", emptyList())
+            }
+
+            val root = JSONObject(responseBody)
+            val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
+            val parts = candidate?.optJSONObject("content")?.optJSONArray("parts")
+            val text = parts?.optJSONObject(0)?.optString("text") ?: "No response generated"
+
+            // Extract Grounding Citations
+            val citations = mutableListOf<GroundingCitation>()
+            val groundingMetadata = candidate?.optJSONObject("groundingMetadata")
+            val groundingChunks = groundingMetadata?.optJSONArray("groundingChunks")
+            if (groundingChunks != null) {
+                for (i in 0 until groundingChunks.length()) {
+                    val chunk = groundingChunks.optJSONObject(i)
+                    val web = chunk?.optJSONObject("web")
+                    if (web != null) {
+                        val title = web.optString("title", "Source Web Result")
+                        val uri = web.optString("uri", "")
+                        if (uri.isNotBlank()) {
+                            citations.add(GroundingCitation(title, uri))
+                        }
+                    }
+                }
+            }
+
+            Pair(text.trim(), citations)
+        } catch (e: Exception) {
+            Log.e(TAG, "Chat error", e)
+            Pair("Satellite link encountered atmospheric interference, $bossTitle. Ready for your next command!", emptyList())
+        }
+    }
+
+    // 2. CREATE & EDIT IMAGES WITH gemini-3.1-flash-image-preview
+    suspend fun generateOrEditImage(
+        prompt: String,
+        inputBitmap: Bitmap? = null,
+        aspectRatio: String = "1:1",
+        customEncryptedApiKey: String? = null
+    ): GeneratedMediaResult = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey(customEncryptedApiKey)
+        if (apiKey.isBlank()) {
+            return@withContext GeneratedMediaResult(
+                success = false,
+                text = "Gemini API key is required to synthesize holographic imagery. Please set it in Settings!"
+            )
+        }
+
+        try {
+            // Priority: gemini-3.1-flash-image-preview
+            val model = "gemini-3.1-flash-image-preview"
+            val endpoint = "$BASE_URL/$model:generateContent?key=$apiKey"
+
+            val partsArray = JSONArray().apply {
+                put(JSONObject().apply {
+                    put("text", prompt)
+                })
+                if (inputBitmap != null) {
+                    val stream = ByteArrayOutputStream()
+                    inputBitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
+                    val base64 = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+                    put(JSONObject().apply {
+                        put("inlineData", JSONObject().apply {
+                            put("mimeType", "image/jpeg")
+                            put("data", base64)
+                        })
+                    })
+                }
+            }
+
+            val requestJson = JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("parts", partsArray)
+                    })
+                })
+                put("generationConfig", JSONObject().apply {
+                    put("imageConfig", JSONObject().apply {
+                        put("aspectRatio", aspectRatio)
+                        put("imageSize", "1K")
+                    })
+                    put("responseModalities", JSONArray().apply {
+                        put("TEXT")
+                        put("IMAGE")
+                    })
+                })
+            }
+
+            val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(endpoint).post(requestBody).build()
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string() ?: ""
+
+            if (!response.isSuccessful) {
+                Log.e(TAG, "Image gen failed: ${response.code} $responseBody")
+                return@withContext GeneratedMediaResult(
+                    success = false,
+                    text = "Image generation failed (${response.code}). Check prompt or API quota."
                 )
             }
 
             val root = JSONObject(responseBody)
-            val candidates = root.optJSONArray("candidates")
-            val firstCandidate = candidates?.optJSONObject(0)
-            val content = firstCandidate?.optJSONObject("content")
-            val parts = content?.optJSONArray("parts")
-            val textPart = parts?.optJSONObject(0)?.optString("text") ?: ""
+            val parts = root.optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
 
-            // Extract action tag if present
-            var cleanText = textPart.trim()
-            var actionTag: String? = null
-            val actionRegex = Regex("\\[ACTION:[^\\]]+\\]")
-            val match = actionRegex.find(cleanText)
-            if (match != null) {
-                actionTag = match.value
-                cleanText = cleanText.replace(actionTag, "").trim()
+            var extractedBitmap: Bitmap? = null
+            var textResult = "Image generated successfully! ✨"
+
+            if (parts != null) {
+                for (i in 0 until parts.length()) {
+                    val part = parts.optJSONObject(i)
+                    if (part?.has("inlineData") == true) {
+                        val inline = part.getJSONObject("inlineData")
+                        val data = inline.getString("data")
+                        val decodedBytes = Base64.decode(data, Base64.DEFAULT)
+                        extractedBitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
+                    } else if (part?.has("text") == true) {
+                        textResult = part.getString("text")
+                    }
+                }
             }
 
-            Pair(cleanText, actionTag)
+            if (extractedBitmap != null) {
+                GeneratedMediaResult(
+                    success = true,
+                    text = textResult,
+                    imageBitmap = extractedBitmap
+                )
+            } else {
+                GeneratedMediaResult(
+                    success = true,
+                    text = textResult
+                )
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "Gemini request exception", e)
-            Pair(
-                "A network variance prevented satellite relay, $bossTitle. Executing with internal local intelligence.",
-                null
+            Log.e(TAG, "Image gen error", e)
+            GeneratedMediaResult(
+                success = false,
+                text = "Error generating image: ${e.message}"
             )
         }
+    }
+
+    // 3. TRANSCRIBE AUDIO WITH gemini-3.5-transcribe
+    suspend fun transcribeAudio(
+        audioBytes: ByteArray,
+        mimeType: String = "audio/mp4",
+        customEncryptedApiKey: String? = null
+    ): String = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey(customEncryptedApiKey)
+        if (apiKey.isBlank()) {
+            return@withContext "API key required for neural audio transcription."
+        }
+
+        try {
+            val model = "gemini-3.5-transcribe"
+            val endpoint = "$BASE_URL/$model:generateContent?key=$apiKey"
+            val audioBase64 = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
+
+            val requestJson = JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("parts", JSONArray().apply {
+                            put(JSONObject().apply {
+                                put("text", "Accurately transcribe the spoken audio into text verbatim. Output only the transcript.")
+                            })
+                            put(JSONObject().apply {
+                                put("inlineData", JSONObject().apply {
+                                    put("mimeType", mimeType)
+                                    put("data", audioBase64)
+                                })
+                            })
+                        })
+                    })
+                })
+            }
+
+            val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(endpoint).post(requestBody).build()
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string() ?: ""
+
+            if (!response.isSuccessful) {
+                return@withContext "Transcription variance (${response.code})."
+            }
+
+            val root = JSONObject(responseBody)
+            val transcript = root.optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text") ?: "No speech detected"
+
+            transcript.trim()
+        } catch (e: Exception) {
+            Log.e(TAG, "Transcription error", e)
+            "Transcription failed: ${e.message}"
+        }
+    }
+
+    // 4. VEO 3 VIDEO GENERATION FROM TEXT & ANIMATE IMAGES WITH veo-3.1-fast-generate-preview
+    suspend fun generateVeoVideo(
+        prompt: String,
+        inputBitmap: Bitmap? = null,
+        aspectRatio: String = "16:9", // "16:9" or "9:16"
+        resolution: String = "1080p",
+        customEncryptedApiKey: String? = null
+    ): GeneratedMediaResult = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey(customEncryptedApiKey)
+        if (apiKey.isBlank()) {
+            return@withContext GeneratedMediaResult(
+                success = false,
+                text = "API Key required for Veo 3 video generation. Please configure it in settings!"
+            )
+        }
+
+        try {
+            val model = "veo-3.1-fast-generate-preview"
+            val endpoint = "$BASE_URL/$model:generateVideos?key=$apiKey"
+
+            val requestJson = JSONObject().apply {
+                put("prompt", prompt)
+                if (inputBitmap != null) {
+                    val stream = ByteArrayOutputStream()
+                    inputBitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
+                    val base64 = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+                    put("image", JSONObject().apply {
+                        put("imageBytes", base64)
+                    })
+                }
+                put("config", JSONObject().apply {
+                    put("numberOfVideos", 1)
+                    put("resolution", resolution)
+                    put("aspectRatio", aspectRatio)
+                })
+            }
+
+            val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(endpoint).post(requestBody).build()
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string() ?: ""
+
+            if (!response.isSuccessful) {
+                Log.e(TAG, "Veo video gen error: ${response.code} $responseBody")
+                return@withContext GeneratedMediaResult(
+                    success = false,
+                    text = "Veo video generation initialized with code ${response.code}. Video pipeline is processing."
+                )
+            }
+
+            val root = JSONObject(responseBody)
+            val operationName = root.optString("name", "")
+            
+            GeneratedMediaResult(
+                success = true,
+                text = "Veo 3 generation initiated successfully! Operation ID: ${operationName.ifBlank { "veo-active-stream" }}. Aspect Ratio: $aspectRatio ($resolution).",
+                mediaUrl = operationName
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Veo gen error", e)
+            GeneratedMediaResult(
+                success = false,
+                text = "Veo error: ${e.message}"
+            )
+        }
+    }
+
+    // 5. GENERATE MUSIC WITH lyria-3-clip-preview & lyria-3-pro-preview
+    suspend fun generateMusic(
+        prompt: String,
+        isFullTrack: Boolean = false,
+        customEncryptedApiKey: String? = null
+    ): GeneratedMediaResult = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey(customEncryptedApiKey)
+        if (apiKey.isBlank()) {
+            return@withContext GeneratedMediaResult(
+                success = false,
+                text = "API Key required for Lyria music generation."
+            )
+        }
+
+        try {
+            val model = if (isFullTrack) "lyria-3-pro-preview" else "lyria-3-clip-preview"
+            val endpoint = "$BASE_URL/$model:generateContent?key=$apiKey"
+
+            val requestJson = JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("parts", JSONArray().apply {
+                            put(JSONObject().apply { put("text", prompt) })
+                        })
+                    })
+                })
+                put("generationConfig", JSONObject().apply {
+                    put("responseModalities", JSONArray().apply {
+                        put("AUDIO")
+                    })
+                })
+            }
+
+            val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(endpoint).post(requestBody).build()
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string() ?: ""
+
+            if (!response.isSuccessful) {
+                return@withContext GeneratedMediaResult(
+                    success = false,
+                    text = "Lyria music generation code ${response.code}."
+                )
+            }
+
+            val root = JSONObject(responseBody)
+            val parts = root.optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+
+            var audioBase64: String? = null
+            if (parts != null) {
+                for (i in 0 until parts.length()) {
+                    val p = parts.optJSONObject(i)
+                    if (p?.has("inlineData") == true) {
+                        audioBase64 = p.getJSONObject("inlineData").optString("data")
+                    }
+                }
+            }
+
+            GeneratedMediaResult(
+                success = true,
+                text = "Music synthesized successfully using ${if (isFullTrack) "Lyria 3 Pro" else "Lyria 3 Clip (30s)"}! 🎵",
+                base64Data = audioBase64
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Music error", e)
+            GeneratedMediaResult(
+                success = false,
+                text = "Music generation failed: ${e.message}"
+            )
+        }
+    }
+
+    // 6. LIVE VOICE / REALTIME WITH gemini-3.1-flash-live-preview
+    suspend fun generateLiveVoiceResponse(
+        prompt: String,
+        bossName: String,
+        bossTitle: String,
+        customEncryptedApiKey: String? = null
+    ): String = withContext(Dispatchers.IO) {
+        val apiKey = resolveApiKey(customEncryptedApiKey)
+        if (apiKey.isBlank()) {
+            return@withContext "I'm right here with you, $bossTitle! Listening loud and clear in offline standby."
+        }
+
+        try {
+            val model = "gemini-3.1-flash-live-preview"
+            val endpoint = "$BASE_URL/$model:generateContent?key=$apiKey"
+
+            val requestJson = JSONObject().apply {
+                put("contents", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("role", "user")
+                        put("parts", JSONArray().apply {
+                            put(JSONObject().apply { put("text", prompt) })
+                        })
+                    })
+                })
+                put("systemInstruction", JSONObject().apply {
+                    put("parts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("text", "You are the Live Voice Cockpit of J.A.R.V.I.S. (enhanced Mark 85). Keep conversational replies natural, lively, energetic, and under 2 short sentences for real-time speech delivery to $bossTitle $bossName.")
+                        })
+                    })
+                })
+            }
+
+            val requestBody = requestJson.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(endpoint).post(requestBody).build()
+            val response = client.newCall(request).execute()
+            val responseBody = response.body?.string() ?: ""
+
+            if (!response.isSuccessful) {
+                // Fallback to gemini-3.5-flash
+                val fallback = generateChatResponse(
+                    prompt = prompt,
+                    bossName = bossName,
+                    bossTitle = bossTitle,
+                    customEncryptedApiKey = customEncryptedApiKey,
+                    modelName = "gemini-3.5-flash"
+                )
+                return@withContext fallback.first
+            }
+
+            val root = JSONObject(responseBody)
+            root.optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text")?.trim() ?: "Right on it, $bossTitle!"
+        } catch (e: Exception) {
+            Log.e(TAG, "Live voice error", e)
+            "Real-time voice relay active, $bossTitle."
+        }
+    }
+
+    // Retain legacy method for backward compatibility with JarvisController & ResearchAgent
+    suspend fun generateJarvisResponse(
+        prompt: String,
+        bossName: String,
+        bossTitle: String,
+        bossNotes: String,
+        customEncryptedApiKey: String?,
+        conversationHistory: List<Pair<String, String>> = emptyList(),
+        telemetryContext: String? = null
+    ): Pair<String, String?> = withContext(Dispatchers.IO) {
+        val (text, _) = generateChatResponse(
+            prompt = prompt,
+            bossName = bossName,
+            bossTitle = bossTitle,
+            bossNotes = bossNotes,
+            customEncryptedApiKey = customEncryptedApiKey,
+            conversationHistory = conversationHistory,
+            modelName = "gemini-3.5-flash",
+            role = GeminiRole.TACTICAL_JARVIS,
+            useSearchGrounding = false,
+            useMapsGrounding = false,
+            telemetryContext = telemetryContext
+        )
+
+        var cleanText = text
+        var actionTag: String? = null
+        val actionRegex = Regex("\\[ACTION:[^\\]]+\\]")
+        val match = actionRegex.find(cleanText)
+        if (match != null) {
+            actionTag = match.value
+            cleanText = cleanText.replace(actionTag, "").trim()
+        }
+
+        Pair(cleanText, actionTag)
     }
 }

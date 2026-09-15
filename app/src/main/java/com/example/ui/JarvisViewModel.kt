@@ -28,6 +28,7 @@ import com.example.domain.StorageBreakdownInfo
 import com.example.domain.SystemTelemetry
 import com.example.domain.VoiceOption
 import com.example.domain.VoicePreset
+import com.example.ui.components.CreativeTab
 import com.example.ui.components.JarvisState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -77,7 +78,18 @@ data class JarvisUiState(
     val isOverdriveActive: Boolean = false,
     val tacticalNotes: List<String> = emptyList(),
     // Security & User Consent
-    val pendingConsent: PendingConsentAction? = null
+    val pendingConsent: PendingConsentAction? = null,
+    // AI Studio Suites & Dialog Visibility
+    val isGeminiChatVisible: Boolean = false,
+    val initialGeminiChatPrompt: String? = null,
+    val isCreativeStudioVisible: Boolean = false,
+    val creativeStudioTab: CreativeTab = CreativeTab.IMAGE_STUDIO,
+    val creativeStudioPrompt: String? = null,
+    val isAudioTranscribeVisible: Boolean = false,
+    val isLiveVoiceVisible: Boolean = false,
+    val isFirebaseAuthVisible: Boolean = false,
+    val isMapsGroundingVisible: Boolean = false,
+    val initialMapsGroundingQuery: String? = null
 )
 
 class JarvisViewModel(application: Application) : AndroidViewModel(application) {
@@ -319,6 +331,80 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 is ParsedAction.BatteryHealth -> {
                     responseText = controller.getDetailedBatteryHealth()
                     actionTag = "BATTERY_HEALTH"
+                }
+
+                // 0.5 CREATIVE GENESIS - IMAGE
+                is ParsedAction.CreateImage -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCreativeStudioVisible = true,
+                        creativeStudioTab = CreativeTab.IMAGE_STUDIO,
+                        creativeStudioPrompt = parsedAction.prompt
+                    )
+                    responseText = "Opening Creative Genesis Image Studio for: '${parsedAction.prompt}', $bossTitle! Initializing gemini-3.1-flash visual synthesis. ✨🎨"
+                    actionTag = "CREATE_IMAGE"
+                }
+
+                // 0.6 CREATIVE GENESIS - VEO 3 VIDEO
+                is ParsedAction.GenerateVideo -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCreativeStudioVisible = true,
+                        creativeStudioTab = CreativeTab.VEO_VIDEO,
+                        creativeStudioPrompt = parsedAction.prompt
+                    )
+                    responseText = "Engaging Veo 3 High-Speed Video Engine for: '${parsedAction.prompt}', $bossTitle! Ready to render cinematic motion! 🎬🚀"
+                    actionTag = "VEO_VIDEO"
+                }
+
+                // 0.7 CREATIVE GENESIS - LYRIA MUSIC
+                is ParsedAction.GenerateMusic -> {
+                    _uiState.value = _uiState.value.copy(
+                        isCreativeStudioVisible = true,
+                        creativeStudioTab = CreativeTab.LYRIA_MUSIC,
+                        creativeStudioPrompt = parsedAction.prompt
+                    )
+                    responseText = "Launching Lyria 3 Neural Music Composer for: '${parsedAction.prompt}', $bossTitle! Composing custom audio waveforms! 🎵✨"
+                    actionTag = "LYRIA_MUSIC"
+                }
+
+                // 0.8 AUDIO TRANSCRIBER (gemini-3.5-transcribe)
+                is ParsedAction.TranscribeAudio -> {
+                    _uiState.value = _uiState.value.copy(isAudioTranscribeVisible = true)
+                    responseText = "Acoustic transcription interface engaged, $bossTitle! Powered by gemini-3.5-transcribe! 🎙️"
+                    actionTag = "TRANSCRIBE_AUDIO"
+                }
+
+                // 0.9 MULTI-TURN GEMINI CHAT
+                is ParsedAction.GeminiChat -> {
+                    _uiState.value = _uiState.value.copy(
+                        isGeminiChatVisible = true,
+                        initialGeminiChatPrompt = parsedAction.initialPrompt
+                    )
+                    responseText = "Gemini Intelligence Hub online, $bossTitle! Multi-turn conversational neural reasoning standing by! ✨"
+                    actionTag = "GEMINI_CHAT"
+                }
+
+                // 0.10 LIVE VOICE (gemini-3.1-flash-live-preview)
+                is ParsedAction.LiveVoice -> {
+                    _uiState.value = _uiState.value.copy(isLiveVoiceVisible = true)
+                    responseText = "Live bidirectional audio channel open, $bossTitle! Let's talk live! 🎙️⚡"
+                    actionTag = "LIVE_VOICE"
+                }
+
+                // 0.11 FIREBASE CLOUD MATRIX
+                is ParsedAction.CloudSync -> {
+                    _uiState.value = _uiState.value.copy(isFirebaseAuthVisible = true)
+                    responseText = "Firebase Cloud Matrix opened, $bossTitle! Google Sign-In and Firestore persistence standing by! ☁️"
+                    actionTag = "FIREBASE_CLOUD"
+                }
+
+                // 0.12 GOOGLE MAPS GROUNDING
+                is ParsedAction.MapsGrounding -> {
+                    _uiState.value = _uiState.value.copy(
+                        isMapsGroundingVisible = true,
+                        initialMapsGroundingQuery = parsedAction.query
+                    )
+                    responseText = "Querying Google Maps Grounding matrix for: '${parsedAction.query}', $bossTitle! 🗺️"
+                    actionTag = "MAPS_GROUNDING"
                 }
 
                 // 1. GOD MODE
@@ -1016,6 +1102,65 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun saveTacticalNote(note: String) {
         controller.saveTacticalNote(note)
         _uiState.value = _uiState.value.copy(tacticalNotes = controller.getTacticalNotes())
+    }
+
+    // AI Studio Dialog Controllers
+    fun showGeminiChat(initialPrompt: String? = null) {
+        _uiState.value = _uiState.value.copy(
+            isGeminiChatVisible = true,
+            initialGeminiChatPrompt = initialPrompt
+        )
+    }
+
+    fun dismissGeminiChat() {
+        _uiState.value = _uiState.value.copy(isGeminiChatVisible = false)
+    }
+
+    fun showCreativeStudio(tab: CreativeTab = CreativeTab.IMAGE_STUDIO, prompt: String? = null) {
+        _uiState.value = _uiState.value.copy(
+            isCreativeStudioVisible = true,
+            creativeStudioTab = tab,
+            creativeStudioPrompt = prompt
+        )
+    }
+
+    fun dismissCreativeStudio() {
+        _uiState.value = _uiState.value.copy(isCreativeStudioVisible = false)
+    }
+
+    fun showAudioTranscribe() {
+        _uiState.value = _uiState.value.copy(isAudioTranscribeVisible = true)
+    }
+
+    fun dismissAudioTranscribe() {
+        _uiState.value = _uiState.value.copy(isAudioTranscribeVisible = false)
+    }
+
+    fun showLiveVoice() {
+        _uiState.value = _uiState.value.copy(isLiveVoiceVisible = true)
+    }
+
+    fun dismissLiveVoice() {
+        _uiState.value = _uiState.value.copy(isLiveVoiceVisible = false)
+    }
+
+    fun showFirebaseAuth() {
+        _uiState.value = _uiState.value.copy(isFirebaseAuthVisible = true)
+    }
+
+    fun dismissFirebaseAuth() {
+        _uiState.value = _uiState.value.copy(isFirebaseAuthVisible = false)
+    }
+
+    fun showMapsGrounding(query: String? = null) {
+        _uiState.value = _uiState.value.copy(
+            isMapsGroundingVisible = true,
+            initialMapsGroundingQuery = query
+        )
+    }
+
+    fun dismissMapsGrounding() {
+        _uiState.value = _uiState.value.copy(isMapsGroundingVisible = false)
     }
 
     override fun onCleared() {

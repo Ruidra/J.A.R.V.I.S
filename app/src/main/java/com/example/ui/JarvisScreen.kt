@@ -45,13 +45,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.ArcReactorVisualizer
+import com.example.ui.components.AiStudioDeck
+import com.example.ui.components.AudioTranscribeDialog
 import com.example.ui.components.ConsentDialog
+import com.example.ui.components.CreativeStudioDialog
+import com.example.ui.components.CreativeTab
 import com.example.ui.components.DeviceCockpitWidget
+import com.example.ui.components.FirebaseAuthDialog
 import com.example.ui.components.FirstBootDialog
+import com.example.ui.components.GeminiChatDialog
 import com.example.ui.components.GodModeBanner
 import com.example.ui.components.HabitInsightsWidget
 import com.example.ui.components.HydrationWidget
 import com.example.ui.components.JarvisState
+import com.example.ui.components.LiveVoiceDialog
+import com.example.ui.components.MapsGroundingDialog
 import com.example.ui.components.MapsNavigationWidget
 import com.example.ui.components.NativeControlHub
 import com.example.ui.components.ResearchDossierWidget
@@ -268,6 +276,21 @@ fun JarvisScreen(
                     )
                 }
 
+                // 5.2 Flagship Neural Genesis & Cloud Matrix Deck
+                item {
+                    AiStudioDeck(
+                        isGodMode = uiState.isGodMode,
+                        onOpenGeminiChat = { viewModel.showGeminiChat() },
+                        onOpenImageStudio = { viewModel.showCreativeStudio(CreativeTab.IMAGE_STUDIO) },
+                        onOpenVeoVideo = { viewModel.showCreativeStudio(CreativeTab.VEO_VIDEO) },
+                        onOpenLyriaMusic = { viewModel.showCreativeStudio(CreativeTab.LYRIA_MUSIC) },
+                        onOpenLiveVoice = { viewModel.showLiveVoice() },
+                        onOpenAudioTranscribe = { viewModel.showAudioTranscribe() },
+                        onOpenMapsGrounding = { viewModel.showMapsGrounding() },
+                        onOpenFirebaseCloud = { viewModel.showFirebaseAuth() }
+                    )
+                }
+
                 // 6. REAL-TIME GOOGLE MAPS INTELLIGENCE & NAVIGATION
                 item {
                     MapsNavigationWidget(
@@ -472,6 +495,71 @@ fun JarvisScreen(
                     onSelectVoiceByName = { viewModel.selectVoiceByName(it) },
                     onTestVoice = { viewModel.testVoice() },
                     onDismiss = { viewModel.toggleVoiceStudio(false) }
+                )
+            }
+
+            // Gemini Multi-Turn Intelligence Hub
+            if (uiState.isGeminiChatVisible) {
+                GeminiChatDialog(
+                    initialPrompt = uiState.initialGeminiChatPrompt,
+                    bossName = uiState.bossProfile?.bossName ?: "Boss",
+                    bossTitle = uiState.bossProfile?.bossTitle ?: "Sir",
+                    customEncryptedApiKey = uiState.bossProfile?.encryptedApiKey,
+                    onSpeak = { viewModel.voiceEngine.speak(it) },
+                    onDismiss = { viewModel.dismissGeminiChat() }
+                )
+            }
+
+            // Creative Genesis Studio (Image, Veo 3 Video, Lyria Music)
+            if (uiState.isCreativeStudioVisible) {
+                CreativeStudioDialog(
+                    initialTab = uiState.creativeStudioTab,
+                    initialPrompt = uiState.creativeStudioPrompt,
+                    bossTitle = uiState.bossProfile?.bossTitle ?: "Sir",
+                    customEncryptedApiKey = uiState.bossProfile?.encryptedApiKey,
+                    onSaveNote = { viewModel.saveTacticalNote(it) },
+                    onDismiss = { viewModel.dismissCreativeStudio() }
+                )
+            }
+
+            // Live Voice Realtime Dialog (gemini-3.1-flash-live-preview)
+            if (uiState.isLiveVoiceVisible) {
+                LiveVoiceDialog(
+                    bossName = uiState.bossProfile?.bossName ?: "Boss",
+                    bossTitle = uiState.bossProfile?.bossTitle ?: "Sir",
+                    customEncryptedApiKey = uiState.bossProfile?.encryptedApiKey,
+                    onSpeak = { viewModel.voiceEngine.speak(it) },
+                    onDismiss = { viewModel.dismissLiveVoice() }
+                )
+            }
+
+            // Audio Transcribe Dialog (gemini-3.5-transcribe)
+            if (uiState.isAudioTranscribeVisible) {
+                AudioTranscribeDialog(
+                    bossTitle = uiState.bossProfile?.bossTitle ?: "Sir",
+                    customEncryptedApiKey = uiState.bossProfile?.encryptedApiKey,
+                    onExecuteCommand = { cmd -> viewModel.processCommand(cmd, isVoice = true) },
+                    onDismiss = { viewModel.dismissAudioTranscribe() }
+                )
+            }
+
+            // Firebase Auth & Cloud Firestore Persistence
+            if (uiState.isFirebaseAuthVisible) {
+                FirebaseAuthDialog(
+                    bossName = uiState.bossProfile?.bossName ?: "Boss",
+                    bossTitle = uiState.bossProfile?.bossTitle ?: "Sir",
+                    hydrationMl = uiState.waterTotalMl,
+                    onDismiss = { viewModel.dismissFirebaseAuth() }
+                )
+            }
+
+            // Google Maps Grounding Matrix (gemini-3.5-flash with googleMaps tool)
+            if (uiState.isMapsGroundingVisible) {
+                MapsGroundingDialog(
+                    initialQuery = uiState.initialMapsGroundingQuery,
+                    bossTitle = uiState.bossProfile?.bossTitle ?: "Sir",
+                    customEncryptedApiKey = uiState.bossProfile?.encryptedApiKey,
+                    onDismiss = { viewModel.dismissMapsGrounding() }
                 )
             }
         }
