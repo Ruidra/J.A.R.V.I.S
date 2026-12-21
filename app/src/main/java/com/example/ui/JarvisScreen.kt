@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,16 +44,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.ArcReactorVisualizer
 import com.example.ui.components.AiStudioDeck
 import com.example.ui.components.AudioTranscribeDialog
+import com.example.ui.components.BackgroundOrbControlWidget
 import com.example.ui.components.ConsentDialog
 import com.example.ui.components.CreativeStudioDialog
 import com.example.ui.components.CreativeTab
 import com.example.ui.components.DeviceCockpitWidget
 import com.example.ui.components.FirebaseAuthDialog
 import com.example.ui.components.FirstBootDialog
+import com.example.ui.components.FocusGuardWidget
 import com.example.ui.components.GeminiChatDialog
 import com.example.ui.components.GodModeBanner
 import com.example.ui.components.HabitInsightsWidget
@@ -87,6 +93,17 @@ fun JarvisScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val scrollState = rememberLazyListState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshAutomationCapabilities()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Location permission request flow for real-time Google Maps
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -97,6 +114,13 @@ fun JarvisScreen(
         if (fineGranted || coarseGranted) {
             viewModel.acquireLocation()
         }
+    }
+
+    // Call & Contacts runtime permission launcher
+    val callContactsPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        viewModel.onCallContactsPermissionsUpdated()
     }
 
     val screenBg = if (uiState.isGodMode) {
@@ -273,6 +297,52 @@ fun JarvisScreen(
                         onTriggerStrobe = { viewModel.triggerStrobe() },
                         onSaveNote = { viewModel.saveTacticalNote(it) },
                         modifier = Modifier.testTag("tactical_power_bar")
+                    )
+                }
+
+                // 5.15 Bangla Voice, Floating One-Click Orb, Human Control & Calling Center
+                item {
+                    BackgroundOrbControlWidget(
+                        appLanguage = uiState.appLanguage,
+                        isOverlayGranted = uiState.isOverlayGranted,
+                        isFloatingOrbVisible = uiState.isFloatingOrbVisible,
+                        isBackgroundRunning = uiState.isBackgroundServiceRunning,
+                        isAutoRunBoot = uiState.isAutoRunOnBoot,
+                        isAccessibilityConnected = uiState.isAccessibilityConnected,
+                        hasCallAndContactsPermission = uiState.hasCallAndContactsPermission,
+                        contacts = uiState.contacts,
+                        isGodMode = uiState.isGodMode,
+                        onSelectLanguage = { viewModel.selectLanguage(it) },
+                        onToggleFloatingOrb = { viewModel.toggleFloatingOrb() },
+                        onToggleBackgroundService = { viewModel.toggleBackgroundService(it) },
+                        onToggleAutoRunBoot = { viewModel.setAutoRunOnBoot(it) },
+                        onOpenAccessibilitySettings = { viewModel.openAccessibilitySettings() },
+                        onRequestCallContactsPermission = {
+                            callContactsPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.CALL_PHONE,
+                                    Manifest.permission.READ_CONTACTS
+                                )
+                            )
+                        },
+                        onCallTarget = { viewModel.callTarget(it) },
+                        onRunHumanCommand = { viewModel.processCommand(it, isVoice = false) }
+                    )
+                }
+
+                // 5.18 Focus Guard Pro (Pomodoro + Distraction Shield + App Blocker)
+                item {
+                    FocusGuardWidget(
+                        focusState = uiState.focusGuardState,
+                        blockableApps = uiState.blockableApps,
+                        isAccessibilityConnected = uiState.isAccessibilityConnected,
+                        onSelectProfile = { viewModel.selectFocusProfile(it) },
+                        onSelectDuration = { viewModel.setFocusDuration(it) },
+                        onToggleStrictMode = { viewModel.setFocusStrictMode(it) },
+                        onStartFocus = { viewModel.startFocusSession() },
+                        onStopFocus = { viewModel.stopFocusSession() },
+                        onToggleBlockedApp = { viewModel.toggleBlockedApp(it) },
+                        onOpenAccessibilitySettings = { viewModel.openAccessibilitySettings() }
                     )
                 }
 
@@ -485,11 +555,13 @@ fun JarvisScreen(
             if (uiState.isVoiceStudioVisible) {
                 VoiceStudioDialog(
                     currentPreset = uiState.currentVoicePreset,
+                    currentLanguage = uiState.appLanguage,
                     pitch = uiState.voicePitch,
                     speechRate = uiState.voiceSpeechRate,
                     availableVoices = uiState.availableVoices,
                     selectedVoiceName = uiState.selectedVoiceName,
                     onSelectPreset = { viewModel.selectVoicePreset(it) },
+                    onSelectLanguage = { viewModel.selectLanguage(it) },
                     onSetPitch = { viewModel.setVoicePitch(it) },
                     onSetSpeechRate = { viewModel.setVoiceSpeechRate(it) },
                     onSelectVoiceByName = { viewModel.selectVoiceByName(it) },

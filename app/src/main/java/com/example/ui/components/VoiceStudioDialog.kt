@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.domain.AppLanguage
 import com.example.domain.VoiceOption
 import com.example.domain.VoicePreset
 import com.example.ui.theme.JarvisBackground
@@ -73,11 +74,13 @@ import com.example.ui.theme.JarvisTextSecondary
 @Composable
 fun VoiceStudioDialog(
     currentPreset: VoicePreset,
+    currentLanguage: AppLanguage = AppLanguage.BILINGUAL,
     pitch: Float,
     speechRate: Float,
     availableVoices: List<VoiceOption>,
     selectedVoiceName: String?,
     onSelectPreset: (VoicePreset) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit = {},
     onSetPitch: (Float) -> Unit,
     onSetSpeechRate: (Float) -> Unit,
     onSelectVoiceByName: (String) -> Unit,
@@ -168,6 +171,58 @@ fun VoiceStudioDialog(
                                 tint = JarvisTextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
+                        }
+                    }
+                }
+
+                // Language Mode Selector (Bangla / Bilingual / English)
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(JarvisSurfaceVariant)
+                            .border(1.dp, JarvisBorder, RoundedCornerShape(16.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "LANGUAGE & SPEECH ENGINE (বাংলা / ENGLISH)",
+                            color = JarvisCyanBright,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AppLanguage.values().forEach { lang ->
+                                val isSelected = lang == currentLanguage
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (isSelected) JarvisSweetPink else JarvisSurfaceElevated)
+                                        .border(
+                                            1.dp,
+                                            if (isSelected) JarvisSweetPinkBright else JarvisBorder,
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { onSelectLanguage(lang) }
+                                        .padding(horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = lang.shortBadge,
+                                        color = if (isSelected) Color.White else JarvisTextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
                         }
                     }
                 }

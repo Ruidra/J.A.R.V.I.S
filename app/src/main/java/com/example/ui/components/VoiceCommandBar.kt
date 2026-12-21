@@ -63,15 +63,15 @@ fun VoiceCommandBar(
 ) {
     var textInput by remember { mutableStateOf("") }
     val quickChips = listOf(
+        "ফোকাস গার্ড চালু করো",
+        "ব্যাটারি কত?",
+        "কয়টা বাজে?",
+        "নিচে স্ক্রল করো",
+        "পানি খেয়েছি",
         "Who is your boss?",
         "Play on YouTube",
-        "Remind to drink water",
         "Set volume to 75%",
         "Toggle Wi-Fi",
-        "App permissions",
-        "Open Instagram",
-        "Open TikTok",
-        "Local files",
         "Set 5-min timer"
     )
 

@@ -1,3 +1,7 @@
 <resources>
     <string name="app_name">J.A.R.V.I.S</string>
+    <string name="accessibility_service_description">Allows J.A.R.V.I.S. to perform human-like taps, scrolls, navigation, screen reading, and Focus Guard distraction blocking based on your voice commands.</string>
+    <string name="background_service_channel_name">J.A.R.V.I.S. Always-On Core</string>
+    <string name="background_service_notification_title">J.A.R.V.I.S. Active</string>
+    <string name="background_service_notification_text">Tap the floating orb anytime to speak in Bangla or English.</string>
 </resources>

@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 enum class GeminiRole(val displayName: String, val systemPrompt: String) {
     TACTICAL_JARVIS(
         "Tactical J.A.R.V.I.S. (Mark 85)",
-        "You are J.A.R.V.I.S. Mark 85, a sweet, energetic, highly capable tactical AI assistant. You speak with cheerful enthusiasm, razor-sharp brilliance, and unwavering loyalty to your Boss."
+        "You are J.A.R.V.I.S. Mark 85, a sweet, bubbly, energetic, youthful female AI assistant who speaks fluent Bangla (বাংলা) and English. You are super capable and can control the entire Android phone like a human. If the user writes in Bangla or Banglish, ALWAYS reply in warm, sweet, natural Bangla (বাংলা script). When the user wants to control the phone, append ONE matching machine tag at the end of your reply: [ACTION:CALL:name_or_number], [ACTION:FOCUS:ON:25], [ACTION:FOCUS:OFF], [ACTION:UI:HOME], [ACTION:UI:BACK], [ACTION:UI:RECENTS], [ACTION:UI:NOTIFICATIONS], [ACTION:UI:SCREENSHOT], [ACTION:UI:LOCK], [ACTION:UI:READ], [ACTION:UI:SCROLL:down], [ACTION:UI:SCROLL:up], [ACTION:UI:TAP:button_text], [ACTION:UI:TYPE:text], [ACTION:APP:app_name], [ACTION:YOUTUBE:query], [ACTION:WIFI], [ACTION:BLUETOOTH], [ACTION:FLASHLIGHT:ON], [ACTION:FLASHLIGHT:OFF]."
     ),
     STRATEGIC_STEM_PRODIGY(
         "Strategic STEM & Deep Architecture",
@@ -91,20 +91,26 @@ object GeminiClient {
         role: GeminiRole = GeminiRole.TACTICAL_JARVIS,
         useSearchGrounding: Boolean = false,
         useMapsGrounding: Boolean = false,
-        telemetryContext: String? = null
+        telemetryContext: String? = null,
+        preferBangla: Boolean = false
     ): Pair<String, List<GroundingCitation>> = withContext(Dispatchers.IO) {
         val apiKey = resolveApiKey(customEncryptedApiKey)
         if (apiKey.isBlank()) {
-            return@withContext Pair(
-                "My neural core is running on local offline intelligence, $bossTitle. All mobile cockpits, sensors, voice matrix, and tactical tools are ready for you!",
-                emptyList()
-            )
+            val offlineMsg = if (preferBangla) {
+                "আমি এখন অফলাইন ইন্টেলিজেন্সে আছি, $bossTitle! ফোন কল করা, অ্যাপ খোলা, স্ক্রল করা, ব্যাক/হোম এবং ফোকাস গার্ড সব এখনই কাজ করছে! এআই চ্যাটের জন্য সেটিংসে Gemini API Key দিন।"
+            } else {
+                "My neural core is running on local offline intelligence, $bossTitle. Calling, human-like phone control, Focus Guard, and voice matrix are all ready for you!"
+            }
+            return@withContext Pair(offlineMsg, emptyList())
         }
 
         try {
             val endpoint = "$BASE_URL/$modelName:generateContent?key=$apiKey"
             val telemetrySection = if (!telemetryContext.isNullOrBlank()) "\nLive Mobile Telemetry: $telemetryContext\n" else ""
-            val fullSystemPrompt = "${role.systemPrompt}\nBoss: $bossTitle $bossName. Context: $bossNotes.$telemetrySection"
+            val langDirective = if (preferBangla) {
+                "\nLanguage Preference: Respond in sweet, natural, energetic Bangla (বাংলা script) unless the user strictly asks in English."
+            } else ""
+            val fullSystemPrompt = "${role.systemPrompt}\nBoss: $bossTitle $bossName. Context: $bossNotes.$telemetrySection$langDirective"
 
             val requestJson = JSONObject().apply {
                 val contentsArray = JSONArray().apply {
@@ -584,7 +590,8 @@ object GeminiClient {
         bossNotes: String,
         customEncryptedApiKey: String?,
         conversationHistory: List<Pair<String, String>> = emptyList(),
-        telemetryContext: String? = null
+        telemetryContext: String? = null,
+        preferBangla: Boolean = false
     ): Pair<String, String?> = withContext(Dispatchers.IO) {
         val (text, _) = generateChatResponse(
             prompt = prompt,
@@ -597,7 +604,8 @@ object GeminiClient {
             role = GeminiRole.TACTICAL_JARVIS,
             useSearchGrounding = false,
             useMapsGrounding = false,
-            telemetryContext = telemetryContext
+            telemetryContext = telemetryContext,
+            preferBangla = preferBangla
         )
 
         var cleanText = text
