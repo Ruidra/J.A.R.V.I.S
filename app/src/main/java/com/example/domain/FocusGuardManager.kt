@@ -180,6 +180,26 @@ class FocusGuardManager private constructor(private val context: Context) {
         startCountdownLoop()
     }
 
+    fun scheduleFocusSession(targetHour: Int, targetMinute: Int, durationMinutes: Int, profile: FocusProfile): String {
+        val calendar = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, targetHour)
+            set(java.util.Calendar.MINUTE, targetMinute)
+            set(java.util.Calendar.SECOND, 0)
+        }
+        if (calendar.timeInMillis <= System.currentTimeMillis()) {
+            calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        }
+        val delayMs = calendar.timeInMillis - System.currentTimeMillis()
+        scope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            startFocusSession(durationMinutes, profile)
+            onFocusAlertCallback?.invoke("Scheduled focus session started (${profile.title})! 🛡️✨")
+        }
+        val fmt = SimpleDateFormat("h:mm a", Locale.getDefault()).format(calendar.time)
+        prefs.edit().putString("scheduled_focus_time", fmt).apply()
+        return "Focus session scheduled for $fmt (${durationMinutes}m, ${profile.title}), Boss!"
+    }
+
     fun stopFocusSession(forceOverride: Boolean = false): Boolean {
         if (_state.value.strictMode && !forceOverride && _state.value.remainingSeconds > 0) {
             return false

@@ -379,6 +379,22 @@ class JarvisBackgroundService : Service() {
                 showStatusBubble("🛡️ Focus Guard", "25m Focus Active!", 2500L)
             }
         }
+        addMiniBtn("🔦", "Toggle Flashlight") {
+            val res = runtimeCore.controller.toggleFlashlight(null)
+            showStatusBubble("🔦 Flashlight", res, 2000L)
+        }
+        addMiniBtn("🔇", "Mute Sound") {
+            runtimeCore.controller.setVolume(0)
+            showStatusBubble("🔇 Volume", "Sound Muted", 2000L)
+        }
+        addMiniBtn("📝", "Quick Note") {
+            runtimeCore.controller.saveTacticalNote("Quick floating note at ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date())}")
+            showStatusBubble("📝 Quick Note", "Saved to tactical logs!", 2500L)
+        }
+        addMiniBtn("📞", "Call Assistant") {
+            runtimeCore.contactController.placeCall("Assistant", runtimeCore.voiceEngine.isBanglaPreferred())
+            showStatusBubble("📞 Call", "Placing emergency call", 2500L)
+        }
         addMiniBtn("🏠", "Go Home") {
             JarvisAutomationBridge.humanController?.performGlobalHome()
         }
